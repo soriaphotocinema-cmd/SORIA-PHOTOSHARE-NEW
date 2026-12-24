@@ -12,6 +12,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet" />
   <!-- QRCode.js CDN for real scannable QR generation -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Identity Services (OAuth 2.0 untuk akses My Drive asli) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
@@ -481,6 +483,7 @@
         theme: 'dark',  // dark | light | custom
         accentColor: '#d4af37',
         customBg: '#0f1115',
+        googleClientId: '', // Client ID dari Google Cloud Console
       },
       projects: [
         createDefaultProject('Wedding Rina & Dimas', 'Wedding'),
@@ -495,6 +498,11 @@
     let activeUsbDevice = null;
     let usbDeviceInfo = null; // { productName, manufacturerName, vendorIdHex, productIdHex, serialNumber, statusNote, interfaceClaimed }
     const isWebUsbSupported = typeof navigator !== 'undefined' && 'usb' in navigator;
+
+    // Google Drive OAuth Runtime State
+    let googleAccessToken = null;
+    let isDriveLoading = false;
+    const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/userinfo.email';
 
     if (isWebUsbSupported) {
       navigator.usb.addEventListener('disconnect', (event) => {
@@ -1045,6 +1053,8 @@
     // -------------------------------------------------------------------------
     function renderTabDrive(project) {
       const d = project.drive;
+      const clientId = state.appSettings.googleClientId || '';
+      const hasRealToken = Boolean(googleAccessToken);
       return `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <!-- Google Drive Connection & Folder -->
@@ -1053,33 +1063,57 @@
               <div>
                 <h3 class="font-bold text-base flex items-center gap-2">
                   <i data-lucide="cloud" class="w-5 h-5 accent-text"></i>
-                  Akun Google Drive
+                  Akun Google Drive (My Drive)
                 </h3>
-                <p class="text-xs opacity-60 mt-1">Hubungkan akun untuk unggah otomatis & link berbagi klien.</p>
+                <p class="text-xs opacity-60 mt-1">Login Google OAuth 2.0 untuk membaca & memilih folder asli dari My Drive Anda.</p>
               </div>
               <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${d.connected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}">
-                ${d.connected ? 'Terhubung' : 'Belum Terhubung'}
+                ${d.connected ? (hasRealToken ? 'Terhubung (Live)' : 'Terhubung (Simulasi)') : 'Belum Terhubung'}
               </span>
+            </div>
+
+            <!-- Google OAuth Client ID Setup -->
+            <div class="p-3.5 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-[11px] font-bold uppercase tracking-wider opacity-75">Google OAuth Client ID</label>
+                <span class="text-[10px] opacity-60">Wajib untuk akses My Drive asli</span>
+              </div>
+              <input id="google-client-id-input" type="text" value="${clientId}"
+                onchange="saveGoogleClientId(this.value)"
+                placeholder="xxxxx.apps.googleusercontent.com"
+                class="w-full px-3 py-2 rounded-lg bg-black/10 dark:bg-black/30 border border-[var(--surface-border)] text-xs font-mono focus:outline-none focus:border-[var(--accent-color)]" />
+              <p class="text-[10px] opacity-60 leading-relaxed">
+                Kosongkan jika hanya ingin simulasi UI. Untuk akses <strong>My Drive asli</strong>, masukkan Client ID dari Google Cloud Console (Authorized JS Origin: <span class="font-mono">${window.location.origin}</span>).
+              </p>
             </div>
 
             <div class="p-4 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="text-xs opacity-60">Akun</div>
+                <div class="text-xs opacity-60">Akun Tertaut</div>
                 <div class="text-sm font-semibold truncate">${d.connected ? d.accountEmail : 'Tidak ada akun terhubung'}</div>
               </div>
-              <button onclick="toggleDriveConnection()" class="px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${d.connected ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'accent-bg text-black hover:opacity-90'}">
-                ${d.connected ? 'Putuskan' : 'Hubungkan Akun'}
+              <button onclick="toggleDriveConnection()" ${isDriveLoading ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${d.connected ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'accent-bg text-black hover:opacity-90'}">
+                ${isDriveLoading ? 'Memuat...' : (d.connected ? 'Putuskan' : 'Hubungkan Akun')}
               </button>
             </div>
 
             <!-- Folder Picker -->
             <div class="space-y-2 ${d.connected ? '' : 'opacity-50 pointer-events-none'}">
-              <label class="block text-xs font-semibold uppercase tracking-wider opacity-70">Pilih Folder Tujuan</label>
+              <div class="flex items-center justify-between">
+                <label class="block text-xs font-semibold uppercase tracking-wider opacity-70">Pilih Folder My Drive</label>
+                ${hasRealToken ? `<button onclick="fetchMyDriveFolders()" class="text-[11px] font-bold accent-text hover:underline flex items-center gap-1"><i data-lucide="refresh-cw" class="w-3 h-3"></i> Muat Ulang</button>` : ''}
+              </div>
               <select onchange="updateDriveFolder(this.value)" class="w-full px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-sm focus:outline-none focus:border-[var(--accent-color)]">
-                ${d.folders.map(f => `<option value="${f}" ${d.selectedFolder === f ? 'selected' : ''}>📁 ${f}</option>`).join('')}
+                ${d.folders.map(f => {
+                  const isObj = typeof f === 'object' && f !== null;
+                  const fName = isObj ? f.name : f;
+                  const fVal = isObj ? f.id : f;
+                  const isSel = isObj ? (d.selectedFolderId === f.id || d.selectedFolder === f.name) : (d.selectedFolder === f);
+                  return `<option value="${fVal}" ${isSel ? 'selected' : ''}>📁 ${fName}</option>`;
+                }).join('')}
               </select>
               <div class="flex gap-2 pt-1">
-                <input id="new-folder-input" type="text" placeholder="Nama folder baru..." class="flex-1 px-3 py-2 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-xs focus:outline-none" />
+                <input id="new-folder-input" type="text" placeholder="Nama folder baru di My Drive..." class="flex-1 px-3 py-2 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-xs focus:outline-none" />
                 <button onclick="addNewDriveFolder()" class="px-3.5 py-2 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 text-xs font-bold">+ Tambah</button>
               </div>
             </div>
@@ -1088,7 +1122,7 @@
             <div class="pt-4 border-t border-[var(--surface-border)] flex items-center justify-between gap-4">
               <div>
                 <div class="text-sm font-bold">Preferensi Penyimpanan</div>
-                <p class="text-xs opacity-60 mt-0.5">ON: hasil dari kamera otomatis masuk ke galeri device. OFF: hanya unggah ke Drive.</p>
+                <p class="text-xs opacity-60">Jika ON, hasil foto dari kamera otomatis masuk ke galeri device.</p>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input type="checkbox" class="sr-only toggle-checkbox" ${d.saveToDeviceGallery ? 'checked' : ''} onchange="toggleSaveToGallery(this.checked)" />
@@ -1100,21 +1134,21 @@
           </div>
 
           <!-- QR Code Project -->
-          <div class="card-surface rounded-2xl p-5 sm:p-6 flex flex-col items-center text-center justify-center space-y-4">
+          <div class="card-surface rounded-2xl p-5 sm:p-6 flex flex-col items-center justify-center text-center space-y-4">
             <div>
               <h3 class="font-bold text-base">QR Code Project</h3>
-              <p class="text-xs opacity-60 mt-1">Tautan langsung ke folder Google Drive project ini</p>
+              <p class="text-xs opacity-60 mt-1">Scan untuk membuka folder Google Drive project ini</p>
             </div>
-            <div class="bg-white p-4 rounded-2xl shadow-lg">
+            <div class="bg-white p-4 rounded-2xl shadow-inner">
               <div id="qr-drive-container" class="qr-wrapper"></div>
             </div>
-            <div class="w-full max-w-xs text-[11px] font-mono opacity-65 bg-black/5 dark:bg-white/5 px-3 py-2 rounded-xl truncate">${d.shareUrl}</div>
+            <p class="text-[11px] font-mono opacity-60 break-all max-w-xs">${d.shareUrl}</p>
             <div class="flex flex-wrap gap-2 justify-center">
               <button onclick="downloadQrCanvas('qr-drive-container')" class="px-4 py-2.5 rounded-xl accent-bg text-black text-xs font-bold flex items-center gap-2 hover:opacity-90">
                 <i data-lucide="download" class="w-4 h-4"></i> Unduh QR Code
               </button>
-              <button onclick="copyText('${d.shareUrl}', 'Link Drive disalin!')" class="px-4 py-2.5 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-semibold flex items-center gap-2 hover:opacity-80">
-                <i data-lucide="copy" class="w-4 h-4"></i> Salin Link
+              <button onclick="copyText('${d.shareUrl}', 'Link Drive disalin!')" class="px-4 py-2.5 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-bold flex items-center gap-2 hover:opacity-80">
+                <i data-lucide="link" class="w-4 h-4"></i> Salin Link
               </button>
             </div>
           </div>
@@ -1122,16 +1156,113 @@
       `;
     }
 
+    function saveGoogleClientId(val) {
+      state.appSettings.googleClientId = val.trim();
+      saveState();
+      showToast('Google OAuth Client ID disimpan.', 'success');
+    }
+
     function toggleDriveConnection() {
       const p = getActiveProject();
       if (!p) return;
       if (p.drive.connected) {
+        if (googleAccessToken && window.google?.accounts?.oauth2) {
+          try {
+            google.accounts.oauth2.revoke(googleAccessToken, () => {});
+          } catch (e) {}
+        }
+        googleAccessToken = null;
         p.drive.connected = false;
         saveState();
-        showToast('Koneksi Drive diputus.', 'info');
+        showToast('Koneksi Google Drive diputus.', 'info');
         render();
       } else {
-        openDriveAuthModal();
+        const clientId = (state.appSettings.googleClientId || '').trim();
+        if (clientId && window.google?.accounts?.oauth2) {
+          connectRealGoogleDrive(clientId);
+        } else {
+          openDriveAuthModal();
+        }
+      }
+    }
+
+    function connectRealGoogleDrive(clientId) {
+      const p = getActiveProject();
+      if (!p) return;
+      try {
+        isDriveLoading = true;
+        render();
+        const tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: GOOGLE_DRIVE_SCOPE,
+          callback: async (resp) => {
+            if (resp.error) {
+              isDriveLoading = false;
+              showToast('Login Google dibatalkan: ' + resp.error, 'error');
+              render();
+              return;
+            }
+            googleAccessToken = resp.access_token;
+            try {
+              // 1. Ambil email akun Google yang login
+              const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                headers: { Authorization: `Bearer ${googleAccessToken}` }
+              });
+              const userInfo = await userRes.json();
+              if (userInfo?.email) {
+                p.drive.accountEmail = userInfo.email;
+              }
+              p.drive.connected = true;
+              // 2. Ambil daftar folder asli dari My Drive
+              await fetchMyDriveFolders(true);
+              saveState();
+              showToast(`Terhubung ke My Drive (${p.drive.accountEmail})!`, 'success');
+            } catch (apiErr) {
+              console.error('Google Drive API error:', apiErr);
+              showToast('Terhubung, tetapi gagal memuat folder My Drive.', 'error');
+            } finally {
+              isDriveLoading = false;
+              render();
+            }
+          }
+        });
+        tokenClient.requestAccessToken({ prompt: 'select_account' });
+      } catch (err) {
+        isDriveLoading = false;
+        console.error(err);
+        showToast('Gagal membuka login Google. Periksa Client ID.', 'error');
+        render();
+      }
+    }
+
+    async function fetchMyDriveFolders(silent = false) {
+      const p = getActiveProject();
+      if (!p || !googleAccessToken) return;
+      try {
+        const q = encodeURIComponent("mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+        const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,webViewLink)&pageSize=50&orderBy=name`;
+        const res = await fetch(url, {
+          headers: { Authorization: `Bearer ${googleAccessToken}` }
+        });
+        const data = await res.json();
+        if (Array.isArray(data.files) && data.files.length > 0) {
+          p.drive.folders = data.files.map(f => ({
+            id: f.id,
+            name: f.name,
+            webViewLink: f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`
+          }));
+          p.drive.selectedFolderId = p.drive.folders[0].id;
+          p.drive.selectedFolder = p.drive.folders[0].name;
+          p.drive.shareUrl = p.drive.folders[0].webViewLink;
+          saveState();
+          if (!silent) showToast(`${data.files.length} folder My Drive dimuat!`, 'success');
+          if (!silent) render();
+        } else if (!silent) {
+          showToast('Belum ada folder di My Drive. Buat folder baru di bawah.', 'info');
+        }
+      } catch (e) {
+        console.error('fetchMyDriveFolders error:', e);
+        if (!silent) showToast('Gagal memuat daftar folder My Drive.', 'error');
       }
     }
 
@@ -1203,15 +1334,63 @@
     }
     function updateDriveFolder(val) {
       const p = getActiveProject();
-      p.drive.selectedFolder = val;
+      const found = p.drive.folders.find(f => (typeof f === 'object' ? f.id === val : f === val));
+      if (typeof found === 'object' && found !== null) {
+        p.drive.selectedFolderId = found.id;
+        p.drive.selectedFolder = found.name;
+        p.drive.shareUrl = found.webViewLink || `https://drive.google.com/drive/folders/${found.id}`;
+      } else {
+        p.drive.selectedFolder = val;
+      }
       saveState();
-      showToast(`Folder dipilih: ${val}`);
+      showToast(`Folder dipilih: ${p.drive.selectedFolder}`);
+      render();
     }
-    function addNewDriveFolder() {
+
+    async function addNewDriveFolder() {
       const input = document.getElementById('new-folder-input');
       const val = input.value.trim();
       if (!val) return;
       const p = getActiveProject();
+
+      // Jika sudah login Google Drive asli, buat folder sungguhan di My Drive
+      if (googleAccessToken) {
+        try {
+          const res = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${googleAccessToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              name: val,
+              mimeType: 'application/vnd.google-apps.folder'
+            })
+          });
+          const created = await res.json();
+          if (created.id) {
+            const folderObj = {
+              id: created.id,
+              name: created.name,
+              webViewLink: created.webViewLink || `https://drive.google.com/drive/folders/${created.id}`
+            };
+            p.drive.folders.unshift(folderObj);
+            p.drive.selectedFolderId = folderObj.id;
+            p.drive.selectedFolder = folderObj.name;
+            p.drive.shareUrl = folderObj.webViewLink;
+            saveState();
+            showToast(`Folder "${val}" dibuat di My Drive!`);
+            render();
+            return;
+          }
+        } catch (err) {
+          console.error('Create Drive folder error:', err);
+          showToast('Gagal membuat folder di My Drive.', 'error');
+          return;
+        }
+      }
+
+      // Fallback simulasi jika belum memakai Client ID
       p.drive.folders.push(val);
       p.drive.selectedFolder = val;
       saveState();
