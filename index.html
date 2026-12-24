@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SORIA PHOTOSHARE — Studio Tether & Instant Photo Sharing</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,600&display=swap" rel="stylesheet" />
+  <!-- QRCode.js CDN for real scannable QR generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+          },
+          colors: {
+            accent: 'var(--accent-color)',
+            appbg: 'var(--app-bg)',
+            surface: 'var(--surface-bg)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --accent-color: #d4af37;
+      --accent-hover: #c19b2e;
+      --app-bg: #0f1115;
+      --surface-bg: #171a21;
+      --surface-border: rgba(255, 255, 255, 0.08);
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+    }
+
+    html.light {
+      --app-bg: #f4f5f7;
+      --surface-bg: #ffffff;
+      --surface-border: rgba(15, 23, 42, 0.09);
+      --text-main: #111827;
+      --text-muted: #6b7280;
+    }
+
+    body {
+      background-color: var(--app-bg);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    .card-surface {
+      background-color: var(--surface-bg);
+      border: 1px solid var(--surface-border);
+    }
+
+    .accent-bg {
+      background-color: var(--accent-color);
+    }
+
+    .accent-text {
+      color: var(--accent-color);
+    }
+
+    .accent-border {
+      border-color: var(--accent-color);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(156, 163, 175, 0.6);
+    }
+
+    /* Range Slider Styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(156, 163, 175, 0.25);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      cursor: pointer;
+      box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.2);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      cursor: pointer;
+      border: none;
+    }
+
+    /* Toggle Switch */
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: var(--accent-color);
+    }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot {
+      transform: translateX(100%);
+    }
+
+    /* Subtle animations */
+    .fade-in {
+      animation: fadeIn 0.22s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* QR container fix for light background */
+    .qr-wrapper canvas, .qr-wrapper img {
+      margin: 0 auto;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row">
+
+  <!-- ==================== DESKTOP SIDEBAR ==================== -->
+  <aside class="hidden md:flex md:flex-col md:w-64 md:fixed md:inset-y-0 card-surface border-r z-30">
+    <!-- Brand Logo -->
+    <div class="p-5 border-b border-[var(--surface-border)] flex items-center gap-3 cursor-pointer" onclick="navigate('home')">
+      <div class="bg-white rounded-xl px-2.5 py-1.5 shadow-md flex items-center justify-center shrink-0">
+        <img src="Logo SORIA.jpg" alt="Soria Logo" class="h-7 w-auto object-contain" />
+      </div>
+      <div class="min-w-0">
+        <div class="font-extrabold tracking-widest text-sm leading-tight truncate">SORIA</div>
+        <div class="text-[10px] font-semibold tracking-[0.2em] opacity-60 truncate">PHOTOSHARE</div>
+      </div>
+    </div>
+
+    <!-- Navigation Links -->
+    <nav class="flex-1 p-4 space-y-1.5">
+      <button onclick="navigate('home')" data-nav="home" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all">
+        <i data-lucide="layout-grid" class="w-4 h-4"></i>
+        <span data-i18n="nav_home">Beranda</span>
+      </button>
+      <button onclick="navigate('account')" data-nav="account" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all">
+        <i data-lucide="user-circle" class="w-4 h-4"></i>
+        <span data-i18n="nav_account">Akun</span>
+      </button>
+      <button onclick="navigate('settings')" data-nav="settings" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all">
+        <i data-lucide="settings" class="w-4 h-4"></i>
+        <span data-i18n="nav_settings">Pengaturan</span>
+      </button>
+    </nav>
+
+    <!-- Studio Footer Info -->
+    <div class="p-4 border-t border-[var(--surface-border)]">
+      <div class="rounded-xl p-3 bg-black/10 dark:bg-white/5 text-xs space-y-1">
+        <div class="flex items-center gap-2 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Soria Studio Engine</span>
+        </div>
+        <p class="opacity-60 text-[11px]">Tether PTP Ready • v2.4</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN CONTENT WRAPPER ==================== -->
+  <div class="flex-1 md:pl-64 flex flex-col min-h-screen pb-20 md:pb-0">
+
+    <!-- Mobile Header -->
+    <header class="md:hidden sticky top-0 z-20 card-surface border-b px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5 cursor-pointer" onclick="navigate('home')">
+        <div class="bg-white rounded-lg px-2 py-1 shadow-sm flex items-center justify-center shrink-0">
+          <img src="Logo SORIA.jpg" alt="Soria Logo" class="h-6 w-auto object-contain" />
+        </div>
+        <span class="font-extrabold tracking-wider text-sm">SORIA <span class="accent-text">PHOTOSHARE</span></span>
+      </div>
+    </header>
+
+    <!-- Main View Container -->
+    <main id="main-content" class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+      <!-- Dynamic Content Rendered by JS -->
+    </main>
+
+  </div>
+
+  <!-- ==================== MOBILE BOTTOM NAVIGATION ==================== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 card-surface border-t z-30 flex items-center justify-around py-2 px-2">
+    <button onclick="navigate('home')" data-nav="home" class="nav-btn-mobile flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl text-xs font-medium transition-all">
+      <i data-lucide="layout-grid" class="w-5 h-5"></i>
+      <span data-i18n="nav_home">Beranda</span>
+    </button>
+    <button onclick="navigate('account')" data-nav="account" class="nav-btn-mobile flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl text-xs font-medium transition-all">
+      <i data-lucide="user-circle" class="w-5 h-5"></i>
+      <span data-i18n="nav_account">Akun</span>
+    </button>
+    <button onclick="navigate('settings')" data-nav="settings" class="nav-btn-mobile flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl text-xs font-medium transition-all">
+      <i data-lucide="settings" class="w-5 h-5"></i>
+      <span data-i18n="nav_settings">Pengaturan</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL: TAMBAH PROJECT BARU ==================== -->
+  <div id="modal-new-project" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="card-surface w-full max-w-md rounded-2xl p-6 shadow-2xl fade-in space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold flex items-center gap-2">
+          <i data-lucide="folder-plus" class="w-5 h-5 accent-text"></i>
+          <span>Buat Project Baru</span>
+        </h3>
+        <button onclick="closeNewProjectModal()" class="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form onsubmit="handleCreateProject(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider opacity-70 mb-1.5">Nama Project</label>
+          <input id="new-project-name" type="text" required placeholder="Contoh: Wedding Rina & Dimas" class="w-full px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] focus:outline-none focus:border-[var(--accent-color)] text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider opacity-70 mb-1.5">Kategori Acara</label>
+          <select id="new-project-category" class="w-full px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] focus:outline-none focus:border-[var(--accent-color)] text-sm">
+            <option value="Wedding">Wedding</option>
+            <option value="Wisuda">Wisuda</option>
+            <option value="Prewedding">Prewedding</option>
+            <option value="Event / Corporate">Event / Corporate</option>
+            <option value="Studio Portrait">Studio Portrait</option>
+          </select>
+        </div>
+        <div class="flex items-center justify-end gap-3 pt-2">
+          <button type="button" onclick="closeNewProjectModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium opacity-75 hover:opacity-100">Batal</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl accent-bg text-black text-sm font-bold shadow-lg hover:opacity-90 transition">Buat & Buka Project</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: POP UP QR CODE PROJECT ==================== -->
+  <div id="modal-qr-popup" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="card-surface w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl fade-in space-y-5 relative">
+      <button onclick="toggleQrPopup(false)" class="absolute top-4 right-4 p-2 rounded-full bg-black/10 dark:bg-white/10 hover:opacity-80">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </button>
+      <div>
+        <div class="text-xs font-bold uppercase tracking-[0.2em] accent-text mb-1">SORIA PHOTOSHARE</div>
+        <h3 id="qr-popup-title" class="text-xl font-bold truncate">Nama Project</h3>
+        <p class="text-xs opacity-60 mt-1">Scan QR Code untuk mengunduh foto instan Anda</p>
+      </div>
+      <div class="bg-white p-5 rounded-2xl inline-block shadow-inner">
+        <div id="qr-popup-container" class="qr-wrapper"></div>
+      </div>
+      <p id="qr-popup-url" class="text-[11px] font-mono opacity-60 break-all px-2"></p>
+      <div class="flex gap-2 justify-center">
+        <button onclick="downloadQrCanvas('qr-popup-container')" class="flex-1 py-2.5 px-4 rounded-xl accent-bg text-black text-sm font-bold flex items-center justify-center gap-2 hover:opacity-90">
+          <i data-lucide="download" class="w-4 h-4"></i> Unduh PNG
+        </button>
+        <button onclick="toggleQrPopup(false)" class="py-2.5 px-4 rounded-xl bg-black/10 dark:bg-white/10 text-sm font-medium hover:opacity-80">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: LIGHTBOX ZOOM FOTO ==================== -->
+  <div id="modal-lightbox" class="hidden fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex flex-col">
+    <!-- Top Bar -->
+    <div class="flex items-center justify-between p-4 text-white border-b border-white/10">
+      <div class="min-w-0">
+        <div id="lightbox-filename" class="font-semibold text-sm truncate">IMG_0001.JPG</div>
+        <div id="lightbox-meta" class="text-xs text-white/60">1 / 10 • Terunggah</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="downloadCurrentLightboxPhoto()" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white" title="Unduh Foto">
+          <i data-lucide="download" class="w-4 h-4"></i>
+        </button>
+        <button onclick="deleteCurrentLightboxPhoto()" class="p-2.5 rounded-xl bg-red-500/20 hover:bg-red-500/40 text-red-400" title="Hapus Foto">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+        <button onclick="closeLightbox()" class="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white ml-1" title="Tutup">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+    <!-- Image Area -->
+    <div class="flex-1 flex items-center justify-center relative p-4 overflow-hidden">
+      <button onclick="stepLightbox(-1)" class="absolute left-3 sm:left-6 p-3 rounded-full bg-white/10 hover:bg-white/25 text-white z-10 transition">
+        <i data-lucide="chevron-left" class="w-6 h-6"></i>
+      </button>
+      <img id="lightbox-img" src="" alt="Preview" class="max-h-full max-w-full object-contain rounded-lg shadow-2xl transition-transform duration-200" />
+      <button onclick="stepLightbox(1)" class="absolute right-3 sm:right-6 p-3 rounded-full bg-white/10 hover:bg-white/25 text-white z-10 transition">
+        <i data-lucide="chevron-right" class="w-6 h-6"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[60] space-y-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // =========================================================================
+    // 1. DEFAULT DATA & STATE MANAGEMENT (LOCALSTORAGE)
+    // =========================================================================
+    const STORAGE_KEY = 'soria_photoshare_state_v1';
+
+    const SAMPLE_PHOTOS = [
+      { id: 'p1', name: 'SORIA_0101.JPG', orientation: 'landscape', url: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80', size: '3.2 MB', status: 'uploaded', time: '20:01' },
+      { id: 'p2', name: 'SORIA_0102.JPG', orientation: 'portrait',  url: 'https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80', size: '2.9 MB', status: 'uploaded', time: '20:03' },
+      { id: 'p3', name: 'SORIA_0103.JPG', orientation: 'landscape', url: 'https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80', size: '3.5 MB', status: 'uploaded', time: '20:05' },
+      { id: 'p4', name: 'SORIA_0104.JPG', orientation: 'portrait',  url: 'https://images.unsplash.com/photo-1606800052052-a08af7148866?auto=format&fit=crop&w=900&q=80', size: '2.7 MB', status: 'uploaded', time: '20:08' },
+      { id: 'p5', name: 'SORIA_0105.JPG', orientation: 'landscape', url: 'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=900&q=80', size: '3.1 MB', status: 'queue',    time: '20:10' },
+      { id: 'p6', name: 'SORIA_0106.JPG', orientation: 'landscape', url: 'https://images.unsplash.com/photo-1529634597503-139d3726fed5?auto=format&fit=crop&w=900&q=80', size: '3.4 MB', status: 'uploaded', time: '20:12' }
+    ];
+
+    const DEFAULT_PRESETS = [
+      { id: 'original', name: 'Original',       filter: 'none',                                          desc: 'Warna natural asli kamera.' },
+      { id: 'warm',     name: 'Warm Aesthetic', filter: 'sepia(0.28) saturate(1.25) contrast(1.05)',     desc: 'Hangat & romantis.' },
+      { id: 'moody',    name: 'Moody Dark',     filter: 'brightness(0.88) contrast(1.25) saturate(0.8)', desc: 'Dramatis & sinematik.' },
+      { id: 'bright',   name: 'Bright & Airy',  filter: 'brightness(1.12) contrast(0.95) saturate(1.1)', desc: 'Cerah, lembut, bersih.' },
+      { id: 'bw',       name: 'Classic B&W',    filter: 'grayscale(1) contrast(1.18)',                   desc: 'Hitam putih abadi.' },
+      { id: 'vintage',  name: 'Vintage Film',   filter: 'sepia(0.35) hue-rotate(-10deg) contrast(1.1) brightness(0.96)', desc: 'Nuansa analog film.' },
+    ];
+
+    // Generate 50 Unique Frame Templates Programmatically
+    const FRAME_CATEGORIES = ['Minimalist', 'Wedding', 'Polaroid', 'Film', 'Magazine', 'Wisuda', 'Retro', 'Aesthetic', 'Gold', 'Editorial'];
+    const FRAME_PALETTES = [
+      { border: '#ffffff', text: '#111827', bg: 'rgba(255,255,255,0.9)' },
+      { border: '#111827', text: '#ffffff', bg: 'rgba(17,24,39,0.9)' },
+      { border: '#d4af37', text: '#d4af37', bg: 'rgba(20,20,20,0.85)' },
+      { border: '#f5ebe0', text: '#5c4033', bg: 'rgba(245,235,224,0.92)' },
+      { border: '#e2e8f0', text: '#334155', bg: 'rgba(226,232,240,0.9)' },
+      { border: '#fce7f3', text: '#9d174d', bg: 'rgba(252,231,243,0.9)' },
+      { border: '#ecfdf5', text: '#065f46', bg: 'rgba(236,253,245,0.9)' },
+      { border: '#1e293b', text: '#38bdf8', bg: 'rgba(30,41,59,0.92)' },
+      { border: '#451a03', text: '#fbbf24', bg: 'rgba(69,26,3,0.88)' },
+      { border: '#3f3f46', text: '#f4f4f5', bg: 'rgba(63,63,70,0.9)' },
+    ];
+
+    const FRAMES_50 = Array.from({ length: 50 }, (_, i) => {
+      const cat = FRAME_CATEGORIES[i % FRAME_CATEGORIES.length];
+      const pal = FRAME_PALETTES[Math.floor(i / 5) % FRAME_PALETTES.length];
+      const isPolaroid = i % 5 === 2;
+      const isDouble = i % 4 === 1;
+      const isRounded = i % 3 === 0;
+      const isDarkBar = i % 6 === 0;
+      return {
+        id: `frame_${i + 1}`,
+        number: i + 1,
+        name: `${cat} #${String(i + 1).padStart(2, '0')}`,
+        category: cat,
+        borderColor: pal.border,
+        textColor: pal.text,
+        accentBg: pal.bg,
+        styleType: isPolaroid ? 'polaroid' : isDouble ? 'double' : isDarkBar ? 'bottom-bar' : 'classic',
+        borderWidth: (i % 3 === 0) ? 10 : (i % 3 === 1) ? 6 : 14,
+        radius: isRounded ? '12px' : '2px',
+        label: i === 0 ? 'Tanpa Bingkai' : `SORIA • ${cat.toUpperCase()}`
+      };
+    });
+
+    // Generate or retrieve persistent Device ID
+    function generateDeviceId() {
+      const part1 = Math.random().toString(36).substring(2, 6).toUpperCase();
+      const part2 = Date.now().toString(36).slice(-4).toUpperCase();
+      return `SORIA-${part1}-${part2}`;
+    }
+
+    function createDefaultProject(name, category) {
+      return {
+        id: 'proj_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        name,
+        category,
+        createdAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
+        watermark: {
+          landscape: { enabled: true, opacity: 80, size: 28, x: 88, y: 88, img: null },
+          portrait:  { enabled: true, opacity: 80, size: 32, x: 50, y: 92, img: null },
+        },
+        frameId: 'frame_1',
+        drive: {
+          connected: false,
+          accountEmail: 'soriastudio.drive@gmail.com',
+          folders: ['Soria Studio / 2026', 'Wedding Rina & Dimas', 'Wisuda UGM 2026', 'Corporate Event Jogja'],
+          selectedFolder: 'Soria Studio / 2026',
+          shareUrl: `https://drive.google.com/drive/folders/soria-${Math.random().toString(36).slice(2, 10)}`,
+          saveToDeviceGallery: true,
+        },
+        preset: {
+          selectedId: 'original',
+          intensity: 100,
+          customPresets: [],
+        },
+        compression: 'sedang', // tinggi | sedang | cepat
+        cameraConnected: false,
+        photos: [...SAMPLE_PHOTOS],
+      };
+    }
+
+    const DEFAULT_STATE = {
+      route: 'home', // home | project | account | settings
+      activeProjectId: null,
+      activeProjectTab: 'pengaturan', // pengaturan | drive | preset | kompresi | jalankan
+      projectViewMode: 'grid', // grid | list
+      photoViewMode: 'grid',   // grid | list
+      user: {
+        email: 'admin@soriastudio.com',
+        deviceId: generateDeviceId(),
+      },
+      appSettings: {
+        language: 'id', // id | en
+        theme: 'dark',  // dark | light | custom
+        accentColor: '#d4af37',
+        customBg: '#0f1115',
+      },
+      projects: [
+        createDefaultProject('Wedding Rina & Dimas', 'Wedding'),
+        createDefaultProject('Wisuda UGM Periode IV', 'Wisuda'),
+      ],
+    };
+
+    let state = loadState();
+    let lightboxIndex = 0;
+
+    // WebUSB Runtime State (tidak disimpan ke localStorage karena berupa objek USBDevice aktif)
+    let activeUsbDevice = null;
+    let usbDeviceInfo = null; // { productName, manufacturerName, vendorIdHex, productIdHex, serialNumber, statusNote, interfaceClaimed }
+    const isWebUsbSupported = typeof navigator !== 'undefined' && 'usb' in navigator;
+
+    if (isWebUsbSupported) {
+      navigator.usb.addEventListener('disconnect', (event) => {
+        if (activeUsbDevice && event.device === activeUsbDevice) {
+          activeUsbDevice = null;
+          usbDeviceInfo = null;
+          const p = getActiveProject();
+          if (p) {
+            p.cameraConnected = false;
+            saveState();
+          }
+          showToast('Kabel USB tercabut. Kamera terputus.', 'info');
+          render();
+        }
+      });
+    }
+
+    function formatUsbHex(val) {
+      if (val === undefined || val === null) return '-';
+      return '0x' + Number(val).toString(16).toUpperCase().padStart(4, '0');
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        if (!parsed.user?.deviceId) parsed.user = { ...DEFAULT_STATE.user };
+        return { ...DEFAULT_STATE, ...parsed };
+      } catch (e) {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('localStorage limit reached', e);
+      }
+    }
+
+    function getActiveProject() {
+      return state.projects.find(p => p.id === state.activeProjectId) || null;
+    }
+
+    // =========================================================================
+    // 2. THEME, LANGUAGE & UTILITIES
+    // =========================================================================
+    function applyTheme() {
+      const html = document.documentElement;
+      const { theme, accentColor, customBg } = state.appSettings;
+      html.classList.remove('dark', 'light');
+      if (theme === 'light') {
+        html.classList.add('light');
+        html.style.removeProperty('--app-bg');
+        html.style.removeProperty('--surface-bg');
+      } else if (theme === 'custom') {
+        html.classList.add('dark');
+        html.style.setProperty('--app-bg', customBg || '#0f1115');
+      } else {
+        html.classList.add('dark');
+        html.style.removeProperty('--app-bg');
+      }
+      html.style.setProperty('--accent-color', accentColor || '#d4af37');
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = type === 'success'
+        ? 'bg-emerald-600 text-white'
+        : type === 'info'
+        ? 'bg-blue-600 text-white'
+        : 'bg-red-600 text-white';
+      el.className = `${colors} px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 pointer-events-auto fade-in`;
+      el.innerHTML = `<span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 2800);
+    }
+
+    function copyText(text, successMsg = 'Disalin ke clipboard!') {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (err) {
+        showToast('Gagal menyalin teks', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // Minimalist SVG Watermark Data URL
+    function getDefaultWatermarkSvg() {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="60" viewBox="0 0 220 60">
+        <rect x="4" y="4" width="212" height="52" rx="8" fill="rgba(0,0,0,0.45)" stroke="rgba(255,255,255,0.8)" stroke-width="2"/>
+        <text x="110" y="34" font-family="Arial, sans-serif" font-weight="800" font-size="20" fill="#ffffff" text-anchor="middle" letter-spacing="5">SORIA</text>
+        <text x="110" y="48" font-family="Arial, sans-serif" font-weight="500" font-size="8" fill="#d4af37" text-anchor="middle" letter-spacing="3">STUDIO PHOTOSHARE</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    // =========================================================================
+    // 3. NAVIGATION & RENDER ROUTER
+    // =========================================================================
+    function navigate(route, projectId = null) {
+      state.route = route;
+      if (projectId) state.activeProjectId = projectId;
+      saveState();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function updateNavHighlights() {
+      const current = state.route === 'project' ? 'home' : state.route;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === current;
+        btn.className = active
+          ? 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-bold transition-all accent-bg text-black shadow-md'
+          : 'nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all opacity-75 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5';
+      });
+      document.querySelectorAll('.nav-btn-mobile').forEach(btn => {
+        const active = btn.dataset.nav === current;
+        btn.className = active
+          ? 'nav-btn-mobile flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl text-xs font-bold transition-all accent-text'
+          : 'nav-btn-mobile flex flex-col items-center gap-1 px-4 py-1.5 rounded-xl text-xs font-medium transition-all opacity-60';
+      });
+    }
+
+    function render() {
+      applyTheme();
+      updateNavHighlights();
+      const container = document.getElementById('main-content');
+
+      if (state.route === 'home') {
+        container.innerHTML = renderHome();
+      } else if (state.route === 'project') {
+        const project = getActiveProject();
+        if (!project) {
+          state.route = 'home';
+          container.innerHTML = renderHome();
+        } else {
+          container.innerHTML = renderProjectDetail(project);
+          if (state.activeProjectTab === 'drive') {
+            setTimeout(() => generateQr('qr-drive-container', project.drive.shareUrl, 160), 60);
+          }
+        }
+      } else if (state.route === 'account') {
+        container.innerHTML = renderAccount();
+      } else if (state.route === 'settings') {
+        container.innerHTML = renderSettings();
+      }
+
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 4. VIEW: BERANDA (HOME)
+    // =========================================================================
+    function renderHome() {
+      const isGrid = state.projectViewMode === 'grid';
+      const projectsHtml = state.projects.map(p => {
+        const uploadedCount = p.photos.filter(ph => ph.status === 'uploaded').length;
+        const cover = p.photos[0]?.url || 'https://placehold.co/600x400/171a21/d4af37?text=SORIA';
+        if (isGrid) {
+          return `
+            <div onclick="navigate('project', '${p.id}')" class="card-surface rounded-2xl overflow-hidden cursor-pointer group hover:border-[var(--accent-color)] transition-all shadow-sm hover:shadow-xl">
+              <div class="relative aspect-[16/10] overflow-hidden bg-black/20">
+                <img src="${cover}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                <div class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[10px] font-bold text-white uppercase tracking-wider">
+                  ${p.category}
+                </div>
+                <div class="absolute top-3 right-3 px-2.5 py-1 rounded-full ${p.drive.connected ? 'bg-emerald-500/90' : 'bg-black/60'} backdrop-blur-sm text-[10px] font-semibold text-white flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full ${p.drive.connected ? 'bg-white' : 'bg-amber-400'}"></span>
+                  ${p.drive.connected ? 'Drive OK' : 'Offline'}
+                </div>
+              </div>
+              <div class="p-4 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="font-bold text-base truncate group-hover:accent-text transition-colors">${p.name}</h3>
+                  <button onclick="event.stopPropagation(); deleteProject('${p.id}')" class="p-1.5 rounded-lg opacity-40 hover:opacity-100 hover:bg-red-500/10 hover:text-red-400" title="Hapus Project">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <div class="flex items-center justify-between text-xs opacity-65">
+                  <span class="flex items-center gap-1"><i data-lucide="image" class="w-3.5 h-3.5"></i> ${uploadedCount}/${p.photos.length} Foto</span>
+                  <span>${p.createdAt}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          return `
+            <div onclick="navigate('project', '${p.id}')" class="card-surface rounded-2xl p-3 sm:p-4 flex items-center gap-4 cursor-pointer group hover:border-[var(--accent-color)] transition-all">
+              <img src="${cover}" alt="${p.name}" class="w-16 h-16 sm:w-20 sm:h-14 rounded-xl object-cover shrink-0 bg-black/20" />
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  <h3 class="font-bold text-sm sm:text-base truncate group-hover:accent-text">${p.name}</h3>
+                  <span class="hidden sm:inline-block px-2 py-0.5 rounded-full bg-black/10 dark:bg-white/10 text-[10px] font-semibold">${p.category}</span>
+                </div>
+                <div class="text-xs opacity-60 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span>${uploadedCount}/${p.photos.length} Foto Terunggah</span>
+                  <span>• ${p.createdAt}</span>
+                  <span class="${p.drive.connected ? 'text-emerald-400' : 'text-amber-400'}">• ${p.drive.connected ? 'Drive Terhubung' : 'Drive Belum Terhubung'}</span>
+                </div>
+              </div>
+              <button onclick="event.stopPropagation(); deleteProject('${p.id}')" class="p-2 rounded-xl opacity-40 hover:opacity-100 hover:bg-red-500/10 hover:text-red-400">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+              <i data-lucide="chevron-right" class="w-5 h-5 opacity-40 group-hover:opacity-100"></i>
+            </div>
+          `;
+        }
+      }).join('');
+
+      return `
+        <div class="space-y-6 fade-in">
+          <!-- Brand Header -->
+          <header class="card-surface rounded-3xl p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 relative overflow-hidden">
+            <div class="absolute -right-10 -top-10 w-44 h-44 rounded-full accent-bg opacity-10 blur-3xl pointer-events-none"></div>
+            <div class="flex items-center gap-4">
+              <div class="bg-white rounded-2xl px-4 py-2.5 shadow-xl flex items-center justify-center shrink-0">
+                <img src="Logo SORIA.jpg" alt="Soria Logo" class="h-10 sm:h-12 w-auto object-contain" />
+              </div>
+              <div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">SORIA <span class="accent-text">PHOTOSHARE</span></h1>
+                <p class="text-xs sm:text-sm opacity-65 mt-0.5">Workflow tethering kamera & berbagi foto instan profesional — Soria Studio.</p>
+              </div>
+            </div>
+            <button onclick="openNewProjectModal()" class="w-full sm:w-auto px-5 py-3.5 rounded-2xl accent-bg text-black font-bold text-sm shadow-lg hover:opacity-90 active:scale-[0.98] transition flex items-center justify-center gap-2 shrink-0">
+              <i data-lucide="plus-circle" class="w-5 h-5"></i>
+              <span>Tambah Project Baru</span>
+            </button>
+          </header>
+
+          <!-- Toolbar Daftar Project -->
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-lg font-bold">Daftar Project</h2>
+              <p class="text-xs opacity-60">${state.projects.length} project tersimpan di perangkat ini</p>
+            </div>
+            <div class="flex items-center gap-1 p-1 rounded-xl card-surface">
+              <button onclick="setProjectViewMode('grid')" class="p-2 rounded-lg transition ${isGrid ? 'accent-bg text-black' : 'opacity-60 hover:opacity-100'}" title="Tampilan Icon / Grid">
+                <i data-lucide="layout-grid" class="w-4 h-4"></i>
+              </button>
+              <button onclick="setProjectViewMode('list')" class="p-2 rounded-lg transition ${!isGrid ? 'accent-bg text-black' : 'opacity-60 hover:opacity-100'}" title="Tampilan List">
+                <i data-lucide="list" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Projects Grid/List -->
+          <div class="${isGrid ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5' : 'space-y-3'}">
+            ${projectsHtml || `
+              <div class="col-span-full card-surface rounded-2xl p-12 text-center space-y-3">
+                <i data-lucide="folder-open" class="w-12 h-12 mx-auto opacity-30"></i>
+                <p class="font-semibold opacity-75">Belum ada project.</p>
+                <button onclick="openNewProjectModal()" class="px-4 py-2 rounded-xl accent-bg text-black text-xs font-bold">Buat Project Pertama</button>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function openNewProjectModal() {
+      document.getElementById('modal-new-project').classList.remove('hidden');
+      document.getElementById('new-project-name').focus();
+    }
+    function closeNewProjectModal() {
+      document.getElementById('modal-new-project').classList.add('hidden');
+    }
+    function handleCreateProject(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-project-name').value.trim();
+      const cat = document.getElementById('new-project-category').value;
+      if (!name) return;
+      const newProj = createDefaultProject(name, cat);
+      state.projects.unshift(newProj);
+      state.activeProjectId = newProj.id;
+      state.activeProjectTab = 'pengaturan';
+      state.route = 'project';
+      saveState();
+      closeNewProjectModal();
+      document.getElementById('new-project-name').value = '';
+      showToast(`Project "${name}" berhasil dibuat!`);
+      render();
+    }
+    function deleteProject(id) {
+      state.projects = state.projects.filter(p => p.id !== id);
+      saveState();
+      showToast('Project dihapus.', 'info');
+      render();
+    }
+    function setProjectViewMode(mode) {
+      state.projectViewMode = mode;
+      saveState();
+      render();
+    }
+
+    // =========================================================================
+    // 5. VIEW: DETAIL PROJECT (5 TABS)
+    // =========================================================================
+    function renderProjectDetail(project) {
+      const tabs = [
+        { id: 'pengaturan', label: 'Pengaturan', icon: 'sliders' },
+        { id: 'drive',      label: 'Drive',      icon: 'hard-drive' },
+        { id: 'preset',     label: 'Preset',     icon: 'palette' },
+        { id: 'kompresi',   label: 'Kompresi',   icon: 'zap' },
+        { id: 'jalankan',   label: 'Jalankan Project', icon: 'play-circle' },
+      ];
+
+      const tabsHtml = tabs.map(t => {
+        const active = state.activeProjectTab === t.id;
+        return `
+          <button onclick="switchProjectTab('${t.id}')" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${active ? 'accent-bg text-black shadow-md' : 'opacity-70 hover:opacity-100 hover:bg-black/5 dark:hover:bg-white/5'}">
+            <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+            <span>${t.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      let bodyHtml = '';
+      if (state.activeProjectTab === 'pengaturan') bodyHtml = renderTabPengaturan(project);
+      if (state.activeProjectTab === 'drive')      bodyHtml = renderTabDrive(project);
+      if (state.activeProjectTab === 'preset')     bodyHtml = renderTabPreset(project);
+      if (state.activeProjectTab === 'kompresi')   bodyHtml = renderTabKompresi(project);
+      if (state.activeProjectTab === 'jalankan')   bodyHtml = renderTabJalankan(project);
+
+      return `
+        <div class="space-y-6 fade-in">
+          <!-- Header -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <button onclick="navigate('home')" class="p-2.5 rounded-xl card-surface hover:border-[var(--accent-color)] transition shrink-0" title="Kembali ke Beranda">
+                <i data-lucide="arrow-left" class="w-5 h-5"></i>
+              </button>
+              <div class="min-w-0">
+                <div class="text-[11px] font-bold uppercase tracking-widest accent-text">${project.category}</div>
+                <h1 class="text-xl sm:text-2xl font-extrabold truncate">${project.name}</h1>
+              </div>
+            </div>
+            <button onclick="toggleQrPopup(true)" class="px-4 py-2.5 rounded-xl card-surface hover:border-[var(--accent-color)] text-xs font-bold flex items-center justify-center gap-2 transition">
+              <i data-lucide="qr-code" class="w-4 h-4 accent-text"></i>
+              <span>Pop Up QR Code</span>
+            </button>
+          </div>
+
+          <!-- Sub-Tabs Navigation -->
+          <div class="card-surface p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto">
+            ${tabsHtml}
+          </div>
+
+          <!-- Active Tab Content -->
+          <div>${bodyHtml}</div>
+        </div>
+      `;
+    }
+
+    function switchProjectTab(tabId) {
+      state.activeProjectTab = tabId;
+      saveState();
+      render();
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 1: PENGATURAN (WATERMARK LANSKAP/PORTRAIT + 50 TEMPLATE BINGKAI)
+    // -------------------------------------------------------------------------
+    function renderTabPengaturan(project) {
+      const frame = FRAMES_50.find(f => f.id === project.frameId) || FRAMES_50[0];
+      const wmL = project.watermark.landscape;
+      const wmP = project.watermark.portrait;
+      const defaultWm = getDefaultWatermarkSvg();
+
+      const buildWatermarkCard = (type, title, ratioClass, wm, sampleUrl) => `
+        <div class="card-surface rounded-2xl p-5 space-y-5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="font-bold text-base">Watermark ${title}</h3>
+              <p class="text-xs opacity-60">Rasio ${type === 'landscape' ? '3:2' : '2:3'}</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input type="checkbox" class="sr-only toggle-checkbox" ${wm.enabled ? 'checked' : ''} onchange="updateWm('${type}', 'enabled', this.checked)" />
+              <div class="toggle-label w-11 h-6 bg-gray-600/40 rounded-full p-1 transition-colors flex items-center">
+                <div class="toggle-dot bg-white w-4 h-4 rounded-full shadow-md transform transition-transform"></div>
+              </div>
+            </label>
+          </div>
+
+          <!-- Live Preview Box -->
+          <div class="relative w-full ${ratioClass} max-h-64 mx-auto rounded-xl overflow-hidden bg-black/40 border border-[var(--surface-border)] flex items-center justify-center">
+            <img src="${sampleUrl}" class="w-full h-full object-cover" alt="Preview ${title}" />
+            <!-- Active Frame Overlay -->
+            ${renderFrameOverlay(frame)}
+            <!-- Watermark Image Overlay -->
+            <img id="wm-preview-${type}" src="${wm.img || defaultWm}" alt="WM"
+              style="
+                display: ${wm.enabled ? 'block' : 'none'};
+                opacity: ${wm.opacity / 100};
+                width: ${wm.size}%;
+                left: ${wm.x}%;
+                top: ${wm.y}%;
+                transform: translate(-50%, -50%);
+              "
+              class="absolute pointer-events-none select-none transition-opacity"
+            />
+          </div>
+
+          <!-- Upload Watermark -->
+          <div class="flex items-center gap-2">
+            <label class="flex-1 cursor-pointer text-center py-2 px-3 rounded-xl bg-black/10 dark:bg-white/5 hover:bg-black/20 dark:hover:bg-white/10 text-xs font-semibold border border-dashed border-[var(--surface-border)]">
+              <input type="file" accept="image/png,image/jpeg" class="hidden" onchange="uploadWatermarkImage('${type}', event)" />
+              Upload PNG/JPG Watermark
+            </label>
+            ${wm.img ? `<button onclick="updateWm('${type}', 'img', null)" class="py-2 px-3 rounded-xl bg-red-500/10 text-red-400 text-xs font-semibold">Reset</button>` : ''}
+          </div>
+
+          <!-- Sliders -->
+          <div class="space-y-3 text-xs ${wm.enabled ? '' : 'opacity-40 pointer-events-none'}">
+            <div>
+              <div class="flex justify-between mb-1"><span>Opasitas</span><span id="val-${type}-opacity" class="font-bold accent-text">${wm.opacity}%</span></div>
+              <input type="range" min="0" max="100" value="${wm.opacity}" class="w-full" oninput="updateWmLive('${type}', 'opacity', this.value)" />
+            </div>
+            <div>
+              <div class="flex justify-between mb-1"><span>Ukuran</span><span id="val-${type}-size" class="font-bold accent-text">${wm.size}%</span></div>
+              <input type="range" min="10" max="100" value="${wm.size}" class="w-full" oninput="updateWmLive('${type}', 'size', this.value)" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <div class="flex justify-between mb-1"><span>Posisi X</span><span id="val-${type}-x" class="font-bold accent-text">${wm.x}%</span></div>
+                <input type="range" min="0" max="100" value="${wm.x}" class="w-full" oninput="updateWmLive('${type}', 'x', this.value)" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span>Posisi Y</span><span id="val-${type}-y" class="font-bold accent-text">${wm.y}%</span></div>
+                <input type="range" min="0" max="100" value="${wm.y}" class="w-full" oninput="updateWmLive('${type}', 'y', this.value)" />
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const framesGridHtml = FRAMES_50.map(f => {
+        const selected = project.frameId === f.id;
+        return `
+          <button onclick="selectFrame('${f.id}')" class="group relative rounded-xl p-2 text-left transition-all border ${selected ? 'border-[var(--accent-color)] ring-2 ring-[var(--accent-color)]/40 bg-black/10 dark:bg-white/10' : 'border-[var(--surface-border)] hover:border-[var(--accent-color)]/60'}">
+            <div class="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-gradient-to-br from-slate-700 to-slate-900 mb-1.5">
+              ${renderFrameOverlay(f, true)}
+              <div class="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-white/70">${f.number}</div>
+            </div>
+            <div class="text-[10px] font-semibold truncate">${f.name}</div>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            ${buildWatermarkCard('landscape', 'Lanskap', 'aspect-[3/2]', wmL, SAMPLE_PHOTOS[0].url)}
+            ${buildWatermarkCard('portrait',  'Portrait', 'aspect-[2/3] max-w-[240px]', wmP, SAMPLE_PHOTOS[1].url)}
+          </div>
+
+          <!-- 50 Free Template Bingkai -->
+          <div class="card-surface rounded-2xl p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-base">50 Free Template Bingkai</h3>
+                <p class="text-xs opacity-60">Pilih bingkai profesional untuk diterapkan secara otomatis pada hasil foto.</p>
+              </div>
+              <span class="text-xs font-bold px-3 py-1 rounded-full accent-bg text-black self-start">Terpilih: ${frame.name}</span>
+            </div>
+            <div class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-10 gap-2.5 max-h-80 overflow-y-auto pr-1">
+              ${framesGridHtml}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFrameOverlay(frame, isMini = false) {
+      if (!frame || frame.number === 1) return '';
+      const bw = isMini ? Math.max(2, Math.floor(frame.borderWidth / 2.5)) : frame.borderWidth;
+      if (frame.styleType === 'polaroid') {
+        return `<div class="absolute inset-0 pointer-events-none" style="border:${bw}px solid ${frame.borderColor}; border-bottom-width:${bw * 2.4}px; border-radius:${frame.radius};">
+          ${!isMini ? `<div class="absolute bottom-[-22px] inset-x-0 text-center text-[9px] font-serif tracking-widest" style="color:${frame.textColor}">${frame.label}</div>` : ''}
+        </div>`;
+      }
+      if (frame.styleType === 'double') {
+        return `<div class="absolute inset-0 pointer-events-none" style="border:${bw}px double ${frame.borderColor}; border-radius:${frame.radius};"></div>`;
+      }
+      if (frame.styleType === 'bottom-bar') {
+        return `<div class="absolute inset-x-0 bottom-0 pointer-events-none py-1 px-2 text-center text-[8px] font-bold tracking-[0.2em]" style="background:${frame.accentBg}; color:${frame.textColor}; border-top:1px solid ${frame.borderColor}">${isMini ? '' : frame.label}</div>`;
+      }
+      return `<div class="absolute inset-0 pointer-events-none" style="border:${bw}px solid ${frame.borderColor}; border-radius:${frame.radius};"></div>`;
+    }
+
+    function updateWm(type, key, value) {
+      const p = getActiveProject();
+      if (!p) return;
+      p.watermark[type][key] = value;
+      saveState();
+      render();
+    }
+
+    function updateWmLive(type, key, value) {
+      const p = getActiveProject();
+      if (!p) return;
+      const numVal = Number(value);
+      p.watermark[type][key] = numVal;
+      saveState();
+      const label = document.getElementById(`val-${type}-${key}`);
+      if (label) label.textContent = `${numVal}%`;
+      const img = document.getElementById(`wm-preview-${type}`);
+      if (img) {
+        if (key === 'opacity') img.style.opacity = numVal / 100;
+        if (key === 'size')    img.style.width = `${numVal}%`;
+        if (key === 'x')       img.style.left = `${numVal}%`;
+        if (key === 'y')       img.style.top = `${numVal}%`;
+      }
+    }
+
+    function uploadWatermarkImage(type, event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        updateWm(type, 'img', e.target.result);
+        showToast(`Watermark ${type} berhasil diperbarui!`);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function selectFrame(frameId) {
+      const p = getActiveProject();
+      if (!p) return;
+      p.frameId = frameId;
+      saveState();
+      showToast('Template bingkai diterapkan!');
+      render();
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 2: DRIVE
+    // -------------------------------------------------------------------------
+    function renderTabDrive(project) {
+      const d = project.drive;
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Google Drive Connection & Folder -->
+          <div class="card-surface rounded-2xl p-5 sm:p-6 space-y-5">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-base flex items-center gap-2">
+                  <i data-lucide="cloud" class="w-5 h-5 accent-text"></i>
+                  Akun Google Drive
+                </h3>
+                <p class="text-xs opacity-60 mt-1">Hubungkan akun untuk unggah otomatis & link berbagi klien.</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${d.connected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-amber-500/20 text-amber-400'}">
+                ${d.connected ? 'Terhubung' : 'Belum Terhubung'}
+              </span>
+            </div>
+
+            <div class="p-4 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-xs opacity-60">Akun</div>
+                <div class="text-sm font-semibold truncate">${d.connected ? d.accountEmail : 'Tidak ada akun terhubung'}</div>
+              </div>
+              <button onclick="toggleDriveConnection()" class="px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${d.connected ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'accent-bg text-black hover:opacity-90'}">
+                ${d.connected ? 'Putuskan' : 'Hubungkan Akun'}
+              </button>
+            </div>
+
+            <!-- Folder Picker -->
+            <div class="space-y-2 ${d.connected ? '' : 'opacity-50 pointer-events-none'}">
+              <label class="block text-xs font-semibold uppercase tracking-wider opacity-70">Pilih Folder Tujuan</label>
+              <select onchange="updateDriveFolder(this.value)" class="w-full px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-sm focus:outline-none focus:border-[var(--accent-color)]">
+                ${d.folders.map(f => `<option value="${f}" ${d.selectedFolder === f ? 'selected' : ''}>📁 ${f}</option>`).join('')}
+              </select>
+              <div class="flex gap-2 pt-1">
+                <input id="new-folder-input" type="text" placeholder="Nama folder baru..." class="flex-1 px-3 py-2 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-xs focus:outline-none" />
+                <button onclick="addNewDriveFolder()" class="px-3.5 py-2 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 text-xs font-bold">+ Tambah</button>
+              </div>
+            </div>
+
+            <!-- Preferensi Penyimpanan -->
+            <div class="pt-4 border-t border-[var(--surface-border)] flex items-center justify-between gap-4">
+              <div>
+                <div class="text-sm font-bold">Preferensi Penyimpanan</div>
+                <p class="text-xs opacity-60 mt-0.5">ON: hasil dari kamera otomatis masuk ke galeri device. OFF: hanya unggah ke Drive.</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                <input type="checkbox" class="sr-only toggle-checkbox" ${d.saveToDeviceGallery ? 'checked' : ''} onchange="toggleSaveToGallery(this.checked)" />
+                <div class="toggle-label w-11 h-6 bg-gray-600/40 rounded-full p-1 transition-colors flex items-center">
+                  <div class="toggle-dot bg-white w-4 h-4 rounded-full shadow-md transform transition-transform"></div>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- QR Code Project -->
+          <div class="card-surface rounded-2xl p-5 sm:p-6 flex flex-col items-center text-center justify-center space-y-4">
+            <div>
+              <h3 class="font-bold text-base">QR Code Project</h3>
+              <p class="text-xs opacity-60 mt-1">Tautan langsung ke folder Google Drive project ini</p>
+            </div>
+            <div class="bg-white p-4 rounded-2xl shadow-lg">
+              <div id="qr-drive-container" class="qr-wrapper"></div>
+            </div>
+            <div class="w-full max-w-xs text-[11px] font-mono opacity-65 bg-black/5 dark:bg-white/5 px-3 py-2 rounded-xl truncate">${d.shareUrl}</div>
+            <div class="flex flex-wrap gap-2 justify-center">
+              <button onclick="downloadQrCanvas('qr-drive-container')" class="px-4 py-2.5 rounded-xl accent-bg text-black text-xs font-bold flex items-center gap-2 hover:opacity-90">
+                <i data-lucide="download" class="w-4 h-4"></i> Unduh QR Code
+              </button>
+              <button onclick="copyText('${d.shareUrl}', 'Link Drive disalin!')" class="px-4 py-2.5 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-semibold flex items-center gap-2 hover:opacity-80">
+                <i data-lucide="copy" class="w-4 h-4"></i> Salin Link
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleDriveConnection() {
+      const p = getActiveProject();
+      p.drive.connected = !p.drive.connected;
+      saveState();
+      showToast(p.drive.connected ? 'Google Drive berhasil terhubung!' : 'Koneksi Drive diputus.', p.drive.connected ? 'success' : 'info');
+      render();
+    }
+    function updateDriveFolder(val) {
+      const p = getActiveProject();
+      p.drive.selectedFolder = val;
+      saveState();
+      showToast(`Folder dipilih: ${val}`);
+    }
+    function addNewDriveFolder() {
+      const input = document.getElementById('new-folder-input');
+      const val = input.value.trim();
+      if (!val) return;
+      const p = getActiveProject();
+      p.drive.folders.push(val);
+      p.drive.selectedFolder = val;
+      saveState();
+      showToast(`Folder "${val}" dibuat & dipilih!`);
+      render();
+    }
+    function toggleSaveToGallery(checked) {
+      const p = getActiveProject();
+      p.drive.saveToDeviceGallery = checked;
+      saveState();
+      showToast(checked ? 'Simpan ke galeri device: ON' : 'Simpan ke galeri device: OFF', 'info');
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 3: PRESET (6 PRESET + IMPORT .DNG + INTENSITY SLIDER)
+    // -------------------------------------------------------------------------
+    function getAllPresets(project) {
+      return [...DEFAULT_PRESETS, ...(project.preset.customPresets || [])];
+    }
+
+    function renderTabPreset(project) {
+      const allPresets = getAllPresets(project);
+      const activePreset = allPresets.find(pr => pr.id === project.preset.selectedId) || allPresets[0];
+      const intensity = project.preset.intensity;
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- Preview Sample -->
+          <div class="lg:col-span-7 card-surface rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">Preview Sample Preset</h3>
+              <span class="text-xs font-bold accent-text">${activePreset.name} (${intensity}%)</span>
+            </div>
+            <div class="relative aspect-[3/2] rounded-xl overflow-hidden bg-black/40">
+              <!-- Base original image -->
+              <img src="${SAMPLE_PHOTOS[0].url}" class="absolute inset-0 w-full h-full object-cover" alt="Base" />
+              <!-- Filtered image blended by intensity -->
+              <img id="preset-preview-layer" src="${SAMPLE_PHOTOS[0].url}"
+                style="filter: ${activePreset.filter}; opacity: ${intensity / 100};"
+                class="absolute inset-0 w-full h-full object-cover transition-opacity duration-150"
+                alt="Filtered"
+              />
+            </div>
+            <div class="space-y-1.5">
+              <div class="flex justify-between text-xs font-semibold">
+                <span>Intensitas Preset</span>
+                <span id="preset-intensity-val" class="accent-text">${intensity}%</span>
+              </div>
+              <input type="range" min="0" max="100" value="${intensity}" class="w-full" oninput="updatePresetIntensity(this.value)" />
+            </div>
+          </div>
+
+          <!-- Preset Selector & Import .DNG -->
+          <div class="lg:col-span-5 card-surface rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-bold text-base">Daftar Preset</h3>
+              <label class="cursor-pointer px-3 py-1.5 rounded-xl accent-bg text-black text-xs font-bold flex items-center gap-1.5 hover:opacity-90">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                Import .DNG
+                <input type="file" accept=".dng" class="hidden" onchange="handleImportDng(event)" />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 max-h-[340px] overflow-y-auto pr-1">
+              ${allPresets.map(pr => {
+                const active = pr.id === activePreset.id;
+                return `
+                  <button onclick="selectPreset('${pr.id}')" class="rounded-xl overflow-hidden border text-left transition-all ${active ? 'border-[var(--accent-color)] ring-2 ring-[var(--accent-color)]/30' : 'border-[var(--surface-border)] hover:border-[var(--accent-color)]/50'}">
+                    <div class="aspect-[16/10] bg-black/30 overflow-hidden">
+                      <img src="${SAMPLE_PHOTOS[0].url}" style="filter: ${pr.filter};" class="w-full h-full object-cover" alt="${pr.name}" />
+                    </div>
+                    <div class="p-2.5">
+                      <div class="text-xs font-bold truncate">${pr.name}</div>
+                      <div class="text-[10px] opacity-60 truncate">${pr.desc}</div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function selectPreset(presetId) {
+      const p = getActiveProject();
+      p.preset.selectedId = presetId;
+      saveState();
+      render();
+    }
+    function updatePresetIntensity(val) {
+      const p = getActiveProject();
+      const num = Number(val);
+      p.preset.intensity = num;
+      saveState();
+      const layer = document.getElementById('preset-preview-layer');
+      const label = document.getElementById('preset-intensity-val');
+      if (layer) layer.style.opacity = num / 100;
+      if (label) label.textContent = `${num}%`;
+    }
+    function handleImportDng(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const p = getActiveProject();
+      const cleanName = file.name.replace(/\.dng$/i, '');
+      const newPreset = {
+        id: 'dng_' + Date.now(),
+        name: cleanName,
+        filter: 'contrast(1.12) saturate(1.18) sepia(0.15)',
+        desc: 'Preset kustom (.DNG)'
+      };
+      p.preset.customPresets.push(newPreset);
+      p.preset.selectedId = newPreset.id;
+      saveState();
+      showToast(`Preset "${cleanName}.dng" berhasil diimpor!`);
+      render();
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 4: KOMPRESI
+    // -------------------------------------------------------------------------
+    function renderTabKompresi(project) {
+      const modes = [
+        {
+          id: 'tinggi',
+          title: 'Tinggi (Kualitas Tinggi)',
+          badge: 'File Besar • 4–8 MB',
+          est: '~4–8 MB / foto • Kualitas ~95–100% (Upload lebih lama)',
+          desc: 'File paling besar dengan resolusi penuh dan kompresi minimal untuk mempertahankan detail maksimal. Cocok untuk cetak/album dan arsip klien.'
+        },
+        {
+          id: 'sedang',
+          title: 'Sedang (Seimbang)',
+          badge: 'Rekomendasi • 1.5–3 MB',
+          est: '~1.5–3 MB / foto • Kualitas ~80–85% (Upload seimbang)',
+          desc: 'Ukuran file sedang yang menawarkan keseimbangan terbaik antara ketajaman foto dan kecepatan unggah ke Google Drive.'
+        },
+        {
+          id: 'cepat',
+          title: 'Cepat (Ukuran Kecil)',
+          badge: 'File Kecil • 500 KB–1 MB',
+          est: '~500 KB–1 MB / foto • Kualitas ~65–70% (Upload instan)',
+          desc: 'File paling kecil dengan kompresi paling tinggi agar unggahan instan dan hemat kuota. Ideal untuk preview cepat atau media sosial.'
+        }
+      ];
+
+      return `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          ${modes.map(m => {
+            const active = project.compression === m.id;
+            return `
+              <div onclick="selectCompression('${m.id}')" class="card-surface rounded-2xl p-6 cursor-pointer transition-all flex flex-col justify-between space-y-4 border-2 ${active ? 'border-[var(--accent-color)] shadow-xl' : 'border-transparent hover:border-[var(--accent-color)]/40'}">
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between">
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${active ? 'accent-bg text-black' : 'bg-black/10 dark:bg-white/10'}">${m.badge}</span>
+                    ${active ? `<i data-lucide="check-circle-2" class="w-5 h-5 accent-text"></i>` : ''}
+                  </div>
+                  <h3 class="text-xl font-extrabold">${m.title}</h3>
+                  <p class="text-xs opacity-70 leading-relaxed">${m.desc}</p>
+                </div>
+                <div class="pt-3 border-t border-[var(--surface-border)] text-xs font-mono opacity-80">
+                  ${m.est}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function selectCompression(mode) {
+      const p = getActiveProject();
+      p.compression = mode;
+      saveState();
+      showToast(`Mode kompresi diatur ke: ${mode.toUpperCase()}`);
+      render();
+    }
+
+    // -------------------------------------------------------------------------
+    // TAB 5: JALANKAN PROJECT (SUMMARY, USB TETHER, STATUS, PHOTO LIST)
+    // -------------------------------------------------------------------------
+    function renderTabJalankan(project) {
+      const uploaded = project.photos.filter(ph => ph.status === 'uploaded').length;
+      const pending = project.photos.length - uploaded;
+      const pct = project.photos.length ? Math.round((uploaded / project.photos.length) * 100) : 0;
+      const activePreset = getAllPresets(project).find(pr => pr.id === project.preset.selectedId) || DEFAULT_PRESETS[0];
+      const frame = FRAMES_50.find(f => f.id === project.frameId) || FRAMES_50[0];
+      const isGrid = state.photoViewMode === 'grid';
+      const compressionLabels = {
+        tinggi: 'Tinggi (Kualitas Tinggi • 4–8 MB)',
+        sedang: 'Sedang (Seimbang • 1.5–3 MB)',
+        cepat: 'Cepat (Ukuran Kecil • 500 KB–1 MB)'
+      };
+      const compressionLabel = compressionLabels[project.compression] || project.compression;
+
+      const photosHtml = project.photos.map((ph, idx) => {
+        if (isGrid) {
+          return `
+            <div class="card-surface rounded-2xl overflow-hidden group">
+              <div onclick="openLightbox(${idx})" class="relative aspect-[4/3] bg-black/30 cursor-pointer overflow-hidden">
+                <img src="${ph.url}" alt="${ph.name}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                <div class="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold ${ph.status === 'uploaded' ? 'bg-emerald-500 text-white' : 'bg-amber-500 text-black'}">
+                  ${ph.status === 'uploaded' ? 'Terunggah' : 'Antrean'}
+                </div>
+              </div>
+              <div class="p-3 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold truncate">${ph.name}</div>
+                  <div class="text-[10px] opacity-60">${ph.size} • ${ph.time}</div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button onclick="downloadPhoto('${ph.url}', '${ph.name}')" class="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10" title="Unduh">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button onclick="deletePhoto('${ph.id}')" class="p-1.5 rounded-lg hover:bg-red-500/15 text-red-400" title="Hapus">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          return `
+            <div class="card-surface rounded-xl p-2.5 flex items-center gap-3">
+              <img onclick="openLightbox(${idx})" src="${ph.url}" alt="${ph.name}" class="w-14 h-11 rounded-lg object-cover cursor-pointer shrink-0" />
+              <div class="flex-1 min-w-0">
+                <div class="text-xs sm:text-sm font-bold truncate">${ph.name}</div>
+                <div class="text-[11px] opacity-60">${ph.size} • ${ph.time} • <span class="${ph.status === 'uploaded' ? 'text-emerald-400' : 'text-amber-400'}">${ph.status === 'uploaded' ? 'Terunggah' : 'Antrean'}</span></div>
+              </div>
+              <button onclick="openLightbox(${idx})" class="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10" title="Zoom">
+                <i data-lucide="zoom-in" class="w-4 h-4"></i>
+              </button>
+              <button onclick="downloadPhoto('${ph.url}', '${ph.name}')" class="p-2 rounded-lg hover:bg-black/10 dark:hover:bg-white/10" title="Unduh">
+                <i data-lucide="download" class="w-4 h-4"></i>
+              </button>
+              <button onclick="deletePhoto('${ph.id}')" class="p-2 rounded-lg hover:bg-red-500/15 text-red-400" title="Hapus">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          `;
+        }
+      }).join('');
+
+      return `
+        <div class="space-y-6">
+          <!-- Row 1: Summary & Camera USB Tether -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Ringkasan Konfigurasi -->
+            <div class="card-surface rounded-2xl p-5 space-y-4">
+              <h3 class="font-bold text-base flex items-center gap-2">
+                <i data-lucide="clipboard-check" class="w-5 h-5 accent-text"></i>
+                Ringkasan Konfigurasi
+              </h3>
+              <div class="grid grid-cols-2 gap-3 text-xs">
+                <div class="p-3 rounded-xl bg-black/5 dark:bg-white/5">
+                  <div class="opacity-60">Watermark Lanskap</div>
+                  <div class="font-bold mt-0.5">${project.watermark.landscape.enabled ? 'ON (' + project.watermark.landscape.opacity + '%)' : 'OFF'}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-black/5 dark:bg-white/5">
+                  <div class="opacity-60">Watermark Portrait</div>
+                  <div class="font-bold mt-0.5">${project.watermark.portrait.enabled ? 'ON (' + project.watermark.portrait.opacity + '%)' : 'OFF'}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-black/5 dark:bg-white/5">
+                  <div class="opacity-60">Bingkai Aktif</div>
+                  <div class="font-bold mt-0.5 truncate">${frame.name}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-black/5 dark:bg-white/5">
+                  <div class="opacity-60">Preset & Intensitas</div>
+                  <div class="font-bold mt-0.5 truncate">${activePreset.name} (${project.preset.intensity}%)</div>
+                </div>
+                <div class="p-3 rounded-xl bg-black/5 dark:bg-white/5">
+                  <div class="opacity-60">Google Drive</div>
+                  <div class="font-bold mt-0.5 truncate ${project.drive.connected ? 'text-emerald-400' : 'text-amber-400'}">${project.drive.connected ? project.drive.selectedFolder : 'Belum Terhubung'}</div>
+                </div>
+                <div class="p-3 rounded-xl bg-black/5 dark:bg-white/5">
+                  <div class="opacity-60">Kompresi & Galeri</div>
+                  <div class="font-bold mt-0.5 text-[11px] leading-snug">${compressionLabel} • Galeri ${project.drive.saveToDeviceGallery ? 'ON' : 'OFF'}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Koneksi Kamera USB PTP/Tether -->
+            <div class="card-surface rounded-2xl p-5 space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="camera" class="w-5 h-5 accent-text"></i>
+                    Koneksi Kamera USB (PTP/Tether)
+                  </h3>
+                  <p class="text-[11px] opacity-60 mt-0.5">Mendukung Sony, Canon, Nikon, Fujifilm, Lumix</p>
+                </div>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                  <span class="px-2.5 py-0.5 rounded-full text-[9px] font-bold ${isWebUsbSupported ? 'bg-blue-500/20 text-blue-400' : 'bg-red-500/20 text-red-400'}">
+                    ${isWebUsbSupported ? 'WebUSB Didukung' : 'Browser Tidak Mendukung WebUSB'}
+                  </span>
+                  <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${project.cameraConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-black/10 dark:bg-white/10 opacity-70'}">
+                    ${project.cameraConnected ? 'Kamera Terhubung' : 'Terputus'}
+                  </span>
+                </div>
+              </div>
+
+              ${usbDeviceInfo ? `
+                <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="font-bold text-emerald-400 flex items-center gap-1.5 truncate">
+                      <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0"></i>
+                      <span class="truncate">${usbDeviceInfo.productName}</span>
+                    </div>
+                    <span class="text-[10px] font-mono opacity-80 shrink-0">${usbDeviceInfo.vendorIdHex} : ${usbDeviceInfo.productIdHex}</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] opacity-85">
+                    <div><span class="opacity-60">Produsen:</span> ${usbDeviceInfo.manufacturerName}</div>
+                    <div><span class="opacity-60">Serial:</span> ${usbDeviceInfo.serialNumber}</div>
+                  </div>
+                  ${usbDeviceInfo.statusNote ? `<div class="text-[11px] text-amber-300 pt-1 border-t border-emerald-500/20">${usbDeviceInfo.statusNote}</div>` : ''}
+                </div>
+              ` : ''}
+
+              <div class="text-xs opacity-75 bg-black/5 dark:bg-white/5 p-3.5 rounded-xl space-y-1.5">
+                <div class="font-bold">Petunjuk Pengguna HP (Android):</div>
+                <ul class="list-disc pl-4 space-y-1 text-[11px]">
+                  <li>Wajib gunakan <strong>Chrome Android + kabel USB OTG</strong> dan buka web via <strong>HTTPS / Vercel</strong>.</li>
+                  <li>Setel kamera (Sony A7 III / a6000) ke mode <strong>USB Connection: PC Remote</strong>.</li>
+                  <li>Matikan fitur <em>Auto Power Off</em> agar koneksi tether tidak terputus saat pemotretan.</li>
+                </ul>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                ${project.cameraConnected ? `
+                  <button onclick="disconnectUsbCamera()" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-red-500/15 text-red-400 hover:bg-red-500/25 transition">
+                    <i data-lucide="unplug" class="w-4 h-4"></i>
+                    Putuskan Koneksi
+                  </button>
+                ` : `
+                  <button onclick="connectUsbCamera(false)" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold flex items-center justify-center gap-2 accent-bg text-black hover:opacity-90 transition">
+                    <i data-lucide="usb" class="w-4 h-4"></i>
+                    Sambungkan Kamera (USB)
+                  </button>
+                `}
+                <button onclick="simulateCapture()" class="py-2.5 px-4 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 text-xs font-bold flex items-center gap-2 transition">
+                  <i data-lucide="aperture" class="w-4 h-4 accent-text"></i>
+                  Simulasi Ambil Foto
+                </button>
+              </div>
+              ${!project.cameraConnected && isWebUsbSupported ? `
+                <button onclick="connectUsbCamera(true)" class="w-full py-1.5 text-[11px] opacity-60 hover:opacity-100 underline decoration-dotted transition">
+                  Kamera tidak muncul? Tampilkan semua perangkat USB
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- Row 2: Status Foto Terunggah -->
+          <div class="card-surface rounded-2xl p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="font-bold text-base">Status Foto Terunggah</h3>
+                <p class="text-xs opacity-60">${uploaded} dari ${project.photos.length} foto berhasil diunggah (${pending} antrean)</p>
+              </div>
+              <span class="text-sm font-extrabold accent-text">${pct}%</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+              <div class="h-full accent-bg rounded-full transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>
+
+          <!-- Row 3: Daftar Foto -->
+          <div class="space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-base">Daftar Foto (${project.photos.length})</h3>
+                <p class="text-xs opacity-60">Klik foto untuk Zoom, Previous, Next, Unduh, atau Hapus</p>
+              </div>
+              <div class="flex items-center gap-1 p-1 rounded-xl card-surface">
+                <button onclick="setPhotoViewMode('grid')" class="p-2 rounded-lg transition ${isGrid ? 'accent-bg text-black' : 'opacity-60 hover:opacity-100'}" title="Tampilan Icon / Grid">
+                  <i data-lucide="layout-grid" class="w-4 h-4"></i>
+                </button>
+                <button onclick="setPhotoViewMode('list')" class="p-2 rounded-lg transition ${!isGrid ? 'accent-bg text-black' : 'opacity-60 hover:opacity-100'}" title="Tampilan List">
+                  <i data-lucide="list" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+
+            <div class="${isGrid ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4' : 'space-y-2.5'}">
+              ${photosHtml || `
+                <div class="col-span-full card-surface rounded-2xl p-10 text-center text-xs opacity-60">
+                  Belum ada foto pada project ini. Klik <strong>Simulasi Ambil Foto</strong> untuk mencoba.
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function connectUsbCamera(showAllDevices = false) {
+      const p = getActiveProject();
+      if (!p) return;
+
+      if (!isWebUsbSupported) {
+        showToast('Browser ini tidak mendukung WebUSB. Gunakan Chrome Android / Desktop (HTTPS).', 'error');
+        return;
+      }
+
+      try {
+        // Filter kelas USB Imaging / PTP (classCode: 6), atau semua perangkat jika fallback
+        const options = showAllDevices ? { filters: [] } : { filters: [{ classCode: 6 }] };
+        const device = await navigator.usb.requestDevice(options);
+
+        activeUsbDevice = device;
+        let statusNote = 'Interface PTP siap digunakan.';
+        let interfaceClaimed = false;
+
+        try {
+          if (!device.opened) {
+            await device.open();
+          }
+          if (device.configuration === null) {
+            await device.selectConfiguration(1);
+          }
+          // Cari interface PTP (class 6) jika tersedia, default ke interface pertama
+          const ifaceList = device.configuration?.interfaces || [];
+          const ptpIface = ifaceList.find(i =>
+            i.alternates?.some(a => a.interfaceClass === 6)
+          ) || ifaceList[0];
+
+          if (ptpIface) {
+            await device.claimInterface(ptpIface.interfaceNumber);
+            interfaceClaimed = true;
+          }
+        } catch (connErr) {
+          console.warn('WebUSB claimInterface warning:', connErr);
+          statusNote = 'Perangkat terdeteksi, namun interface USB/PTP sedang dikunci oleh OS/Android. Pastikan tidak ada aplikasi kamera/galeri lain yang berjalan.';
+        }
+
+        usbDeviceInfo = {
+          productName: device.productName || 'Kamera USB (PTP)',
+          manufacturerName: device.manufacturerName || 'Tidak diketahui',
+          vendorIdHex: formatUsbHex(device.vendorId),
+          productIdHex: formatUsbHex(device.productId),
+          serialNumber: device.serialNumber || '-',
+          statusNote,
+          interfaceClaimed
+        };
+
+        p.cameraConnected = true;
+        saveState();
+        showToast(`Terhubung ke ${usbDeviceInfo.productName}!`, 'success');
+        render();
+      } catch (err) {
+        if (err && err.name === 'NotFoundError') {
+          showToast('Pemilihan perangkat USB dibatalkan.', 'info');
+        } else {
+          console.error('WebUSB error:', err);
+          showToast('Gagal mengakses USB: ' + (err.message || 'Periksa kabel OTG & izin browser.'), 'error');
+        }
+      }
+    }
+
+    async function disconnectUsbCamera() {
+      const p = getActiveProject();
+      try {
+        if (activeUsbDevice && activeUsbDevice.opened) {
+          await activeUsbDevice.close();
+        }
+      } catch (err) {
+        console.warn('Error closing USB device:', err);
+      }
+      activeUsbDevice = null;
+      usbDeviceInfo = null;
+      if (p) {
+        p.cameraConnected = false;
+        saveState();
+      }
+      showToast('Koneksi kamera USB diputuskan.', 'info');
+      render();
+    }
+
+    function simulateCapture() {
+      const p = getActiveProject();
+      const num = p.photos.length + 101;
+      const sample = SAMPLE_PHOTOS[Math.floor(Math.random() * SAMPLE_PHOTOS.length)];
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 5);
+      p.photos.unshift({
+        id: 'p_' + Date.now(),
+        name: `SORIA_0${num}.JPG`,
+        orientation: sample.orientation,
+        url: sample.url,
+        size: (2.4 + Math.random() * 1.4).toFixed(1) + ' MB',
+        status: p.drive.connected ? 'uploaded' : 'queue',
+        time: timeStr
+      });
+      saveState();
+      showToast(`Foto baru SORIA_0${num}.JPG masuk via Tether!`);
+      render();
+    }
+
+    function setPhotoViewMode(mode) {
+      state.photoViewMode = mode;
+      saveState();
+      render();
+    }
+
+    function deletePhoto(id) {
+      const p = getActiveProject();
+      p.photos = p.photos.filter(ph => ph.id !== id);
+      saveState();
+      showToast('Foto dihapus.', 'info');
+      render();
+    }
+
+    function downloadPhoto(url, name) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.target = '_blank';
+      a.click();
+      showToast(`Mengunduh ${name}...`);
+    }
+
+    // =========================================================================
+    // 6. VIEW: AKUN
+    // =========================================================================
+    function renderAccount() {
+      return `
+        <div class="max-w-xl mx-auto space-y-6 fade-in">
+          <h1 class="text-2xl font-extrabold">Akun Pengguna</h1>
+          <div class="card-surface rounded-2xl p-6 space-y-5">
+            <div class="flex items-center gap-4">
+              <div class="w-16 h-16 rounded-2xl accent-bg text-black font-extrabold text-2xl flex items-center justify-center shadow-lg">S</div>
+              <div>
+                <div class="font-bold text-lg">Soria Studio Admin</div>
+                <div class="text-xs opacity-60">Lisensi Studio Aktif • Pro Plan</div>
+              </div>
+            </div>
+
+            <div class="space-y-4 pt-3 border-t border-[var(--surface-border)]">
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider opacity-60 mb-1.5">Email Akun</label>
+                <div class="flex gap-2">
+                  <input id="account-email-input" type="email" value="${state.user.email}" class="flex-1 px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-sm focus:outline-none focus:border-[var(--accent-color)]" />
+                  <button onclick="saveAccountEmail()" class="px-4 py-2 rounded-xl accent-bg text-black text-xs font-bold">Simpan</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold uppercase tracking-wider opacity-60 mb-1.5">Device ID (Otomatis)</label>
+                <div class="flex items-center gap-2">
+                  <div class="flex-1 px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] font-mono text-sm font-bold accent-text">${state.user.deviceId}</div>
+                  <button onclick="copyText('${state.user.deviceId}', 'Device ID disalin!')" class="px-4 py-3 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-bold flex items-center gap-1.5 hover:opacity-80">
+                    <i data-lucide="copy" class="w-4 h-4"></i> Salin
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function saveAccountEmail() {
+      const val = document.getElementById('account-email-input').value.trim();
+      if (!val) return;
+      state.user.email = val;
+      saveState();
+      showToast('Email akun berhasil diperbarui!');
+    }
+
+    // =========================================================================
+    // 7. VIEW: PENGATURAN APLIKASI
+    // =========================================================================
+    function renderSettings() {
+      const s = state.appSettings;
+      return `
+        <div class="max-w-xl mx-auto space-y-6 fade-in">
+          <h1 class="text-2xl font-extrabold">Pengaturan Aplikasi</h1>
+
+          <!-- Bahasa -->
+          <div class="card-surface rounded-2xl p-5 flex items-center justify-between gap-4">
+            <div>
+              <div class="font-bold text-sm">Bahasa</div>
+              <div class="text-xs opacity-60">Pilih bahasa antarmuka aplikasi</div>
+            </div>
+            <select onchange="updateAppSetting('language', this.value)" class="px-3.5 py-2 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-xs font-semibold focus:outline-none">
+              <option value="id" ${s.language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option>
+              <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option>
+            </select>
+          </div>
+
+          <!-- Tema Tampilan -->
+          <div class="card-surface rounded-2xl p-5 space-y-4">
+            <div>
+              <div class="font-bold text-sm">Tema Tampilan</div>
+              <div class="text-xs opacity-60">Sesuaikan suasana warna aplikasi</div>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+              ${['dark', 'light', 'custom'].map(t => `
+                <button onclick="updateAppSetting('theme', '${t}')" class="py-3 px-2 rounded-xl border text-xs font-bold capitalize transition-all ${s.theme === t ? 'accent-bg text-black border-transparent shadow-md' : 'border-[var(--surface-border)] opacity-75 hover:opacity-100'}">
+                  ${t === 'dark' ? 'Gelap' : t === 'light' ? 'Terang' : 'Kustomisasi'}
+                </button>
+              `).join('')}
+            </div>
+
+            ${s.theme === 'custom' ? `
+              <div class="grid grid-cols-2 gap-4 pt-2 border-t border-[var(--surface-border)]">
+                <div>
+                  <label class="block text-xs opacity-70 mb-1">Warna Aksen</label>
+                  <input type="color" value="${s.accentColor}" oninput="updateAppSetting('accentColor', this.value, true)" class="w-full h-10 rounded-lg cursor-pointer bg-transparent" />
+                </div>
+                <div>
+                  <label class="block text-xs opacity-70 mb-1">Warna Background</label>
+                  <input type="color" value="${s.customBg}" oninput="updateAppSetting('customBg', this.value, true)" class="w-full h-10 rounded-lg cursor-pointer bg-transparent" />
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Hubungi Kami -->
+          <div class="card-surface rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="font-bold text-sm">Hubungi Kami</div>
+              <div class="text-xs opacity-60 mt-0.5">Bantuan teknis & dukungan Soria Studio</div>
+            </div>
+            <a href="https://wa.me/6289529117442" target="_blank" rel="noopener" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition">
+              <i data-lucide="message-circle" class="w-4 h-4"></i>
+              <span>WA 089529117442</span>
+            </a>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateAppSetting(key, val, live = false) {
+      state.appSettings[key] = val;
+      saveState();
+      if (live) {
+        applyTheme();
+      } else {
+        render();
+      }
+    }
+
+    // =========================================================================
+    // 8. QR CODE & LIGHTBOX HELPERS
+    // =========================================================================
+    function generateQr(containerId, text, size = 180) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      el.innerHTML = '';
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(el, {
+          text: text || 'https://drive.google.com',
+          width: size,
+          height: size,
+          colorDark: '#000000',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.H
+        });
+      }
+    }
+
+    function downloadQrCanvas(containerId) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const canvas = el.querySelector('canvas');
+      const img = el.querySelector('img');
+      const url = canvas ? canvas.toDataURL('image/png') : (img ? img.src : null);
+      if (!url) {
+        showToast('QR Code belum siap', 'error');
+        return;
+      }
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'SORIA_QR_PROJECT.png';
+      a.click();
+      showToast('QR Code berhasil diunduh!');
+    }
+
+    function toggleQrPopup(show) {
+      const modal = document.getElementById('modal-qr-popup');
+      if (!show) {
+        modal.classList.add('hidden');
+        return;
+      }
+      const p = getActiveProject();
+      if (!p) return;
+      document.getElementById('qr-popup-title').textContent = p.name;
+      document.getElementById('qr-popup-url').textContent = p.drive.shareUrl;
+      modal.classList.remove('hidden');
+      setTimeout(() => generateQr('qr-popup-container', p.drive.shareUrl, 210), 40);
+    }
+
+    function openLightbox(index) {
+      const p = getActiveProject();
+      if (!p || !p.photos.length) return;
+      lightboxIndex = index;
+      updateLightboxView();
+      document.getElementById('modal-lightbox').classList.remove('hidden');
+    }
+
+    function closeLightbox() {
+      document.getElementById('modal-lightbox').classList.add('hidden');
+    }
+
+    function stepLightbox(dir) {
+      const p = getActiveProject();
+      if (!p || !p.photos.length) return;
+      lightboxIndex = (lightboxIndex + dir + p.photos.length) % p.photos.length;
+      updateLightboxView();
+    }
+
+    function updateLightboxView() {
+      const p = getActiveProject();
+      const ph = p.photos[lightboxIndex];
+      document.getElementById('lightbox-img').src = ph.url;
+      document.getElementById('lightbox-filename').textContent = ph.name;
+      document.getElementById('lightbox-meta').textContent = `${lightboxIndex + 1} / ${p.photos.length} • ${ph.size} • ${ph.status === 'uploaded' ? 'Terunggah' : 'Antrean'}`;
+    }
+
+    function downloadCurrentLightboxPhoto() {
+      const p = getActiveProject();
+      const ph = p.photos[lightboxIndex];
+      if (ph) downloadPhoto(ph.url, ph.name);
+    }
+
+    function deleteCurrentLightboxPhoto() {
+      const p = getActiveProject();
+      const ph = p.photos[lightboxIndex];
+      if (!ph) return;
+      p.photos.splice(lightboxIndex, 1);
+      saveState();
+      if (!p.photos.length) {
+        closeLightbox();
+      } else {
+        lightboxIndex = lightboxIndex % p.photos.length;
+        updateLightboxView();
+      }
+      render();
+      showToast('Foto dihapus.', 'info');
+    }
+
+    // Keyboard support for Lightbox
+    document.addEventListener('keydown', (e) => {
+      const lb = document.getElementById('modal-lightbox');
+      if (lb.classList.contains('hidden')) return;
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') stepLightbox(-1);
+      if (e.key === 'ArrowRight') stepLightbox(1);
+    });
+
+    // =========================================================================
+    // 9. INITIALIZE APP
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      render();
+    });
+  </script>
+</body>
+</html>
