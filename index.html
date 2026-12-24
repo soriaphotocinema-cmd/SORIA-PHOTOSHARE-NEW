@@ -559,6 +559,8 @@
     let dpViewMode = 'grid'; // grid | list
     let dpPath = [{ id: 'root', name: 'My Drive' }];
     let dpTempSelected = null; // { id, name, webViewLink }
+    let dpCurrentItems = [];   // Folder di dalam level parent yang sedang dibuka
+    let dpIsLoading = false;
 
     if (isWebUsbSupported) {
       navigator.usb.addEventListener('disconnect', (event) => {
@@ -1449,6 +1451,7 @@
     function openDrivePicker() {
       const p = getActiveProject();
       if (!p) return;
+      dpPath = [{ id: 'root', name: 'My Drive' }];
       dpTempSelected = {
         id: p.drive.selectedFolderId || p.drive.selectedFolder,
         name: p.drive.selectedFolder,
@@ -1457,7 +1460,80 @@
       const searchEl = document.getElementById('dp-search-input');
       if (searchEl) searchEl.value = '';
       document.getElementById('modal-drive-picker').classList.remove('hidden');
+      loadDriveFolderChildren('root');
+    }
+
+    async function loadDriveFolderChildren(parentId) {
+      const p = getActiveProject();
+      if (!p) return;
+      const listEl = document.getElementById('dp-folder-list');
+
+      // Mode simulasi jika belum login Google OAuth asli
+      if (!googleAccessToken) {
+        dpCurrentItems = (p.drive.folders || []).map(f =>
+          typeof f === 'object' && f !== null
+            ? f
+            : { id: f, name: f, webViewLink: p.drive.shareUrl }
+        );
+        renderDrivePickerList();
+        return;
+      }
+
+      dpIsLoading = true;
       renderDrivePickerList();
+      try {
+        const q = encodeURIComponent(`'${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+        let allFiles = [];
+        let pageToken = null;
+        do {
+          const tokenParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+          const url = `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,webViewLink)&pageSize=1000&orderBy=name${tokenParam}`;
+          const res = await fetch(url, {
+            headers: { Authorization: `Bearer ${googleAccessToken}` }
+          });
+          const data = await res.json();
+          if (Array.isArray(data.files)) {
+            allFiles = allFiles.concat(data.files);
+          }
+          pageToken = data.nextPageToken || null;
+        } while (pageToken && allFiles.length < 3000);
+
+        dpCurrentItems = allFiles.map(f => ({
+          id: f.id,
+          name: f.name,
+          webViewLink: f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`
+        }));
+      } catch (e) {
+        console.error('loadDriveFolderChildren error:', e);
+        showToast('Gagal memuat isi subfolder dari My Drive.', 'error');
+        dpCurrentItems = [];
+      } finally {
+        dpIsLoading = false;
+        renderDrivePickerList();
+      }
+    }
+
+    function enterDpFolder(id, name, webViewLink) {
+      if (!googleAccessToken) {
+        confirmDrivePickerSelection();
+        return;
+      }
+      dpPath.push({ id, name, webViewLink });
+      dpTempSelected = { id, name, webViewLink };
+      const searchEl = document.getElementById('dp-search-input');
+      if (searchEl) searchEl.value = '';
+      loadDriveFolderChildren(id);
+    }
+
+    function navigateDpBreadcrumb(index) {
+      dpPath = dpPath.slice(0, index + 1);
+      const target = dpPath[dpPath.length - 1];
+      if (target && target.id !== 'root') {
+        dpTempSelected = { id: target.id, name: target.name, webViewLink: target.webViewLink };
+      }
+      const searchEl = document.getElementById('dp-search-input');
+      if (searchEl) searchEl.value = '';
+      loadDriveFolderChildren(target.id);
     }
 
     function closeDrivePicker() {
@@ -1505,20 +1581,29 @@
       if (selEl) selEl.textContent = dpTempSelected?.name || '-';
 
       if (bcEl) {
-        bcEl.innerHTML = dpPath.map((node, i) => `
-          <span class="flex items-center gap-1.5">
+        const backBtn = dpPath.length > 1
+          ? `<button type="button" onclick="navigateDpBreadcrumb(${dpPath.length - 2})" class="p-1 mr-1 rounded-lg bg-black/10 dark:bg-white/10 hover:opacity-80 shrink-0" title="Kembali"><i data-lucide="arrow-left" class="w-3.5 h-3.5"></i></button>`
+          : '';
+        bcEl.innerHTML = backBtn + dpPath.map((node, i) => `
+          <span class="flex items-center gap-1.5 shrink-0">
             ${i > 0 ? '<span class="opacity-40">/</span>' : ''}
-            <span class="${i === dpPath.length - 1 ? 'font-bold accent-text' : 'opacity-65'}">${node.name}</span>
+            <button type="button" onclick="navigateDpBreadcrumb(${i})" class="hover:underline ${i === dpPath.length - 1 ? 'font-bold accent-text' : 'opacity-70 hover:opacity-100'}">${node.name}</button>
           </span>
         `).join('');
       }
 
-      const rawFolders = (p.drive.folders || []).map(f =>
-        typeof f === 'object' && f !== null
-          ? f
-          : { id: f, name: f, webViewLink: p.drive.shareUrl }
-      );
+      if (dpIsLoading) {
+        listEl.innerHTML = `
+          <div class="py-16 text-center text-xs opacity-65 space-y-2">
+            <div class="w-6 h-6 border-2 border-[var(--accent-color)] border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p>Memuat isi folder...</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
 
+      const rawFolders = dpCurrentItems;
       const filtered = search
         ? rawFolders.filter(f => f.name.toLowerCase().includes(search))
         : rawFolders;
@@ -1526,8 +1611,8 @@
       if (!filtered.length) {
         listEl.innerHTML = `
           <div class="py-12 text-center text-xs opacity-60 space-y-2">
-            <i data-lucide="folder-search" class="w-10 h-10 mx-auto opacity-35"></i>
-            <p>Tidak ada folder yang cocok dengan "<strong>${search}</strong>".</p>
+            <i data-lucide="folder-open" class="w-10 h-10 mx-auto opacity-35"></i>
+            <p>${search ? `Tidak ada folder yang cocok dengan "<strong>${search}</strong>".` : 'Tidak ada subfolder di dalam folder ini. Anda bisa langsung klik <strong>Pilih Folder Ini</strong>.'}</p>
           </div>
         `;
         lucide.createIcons();
@@ -1543,14 +1628,15 @@
               const safeId = String(f.id).replace(/'/g, "\\'");
               const safeLink = String(f.webViewLink || '').replace(/'/g, "\\'");
               return `
-                <button type="button" onclick="selectDpFolder('${safeId}', '${safeName}', '${safeLink}')" ondblclick="confirmDrivePickerSelection()"
-                  class="p-3 rounded-xl border text-left transition-all flex flex-col gap-2 ${isSel ? 'border-[var(--accent-color)] bg-[var(--accent-color)]/15 ring-1 ring-[var(--accent-color)]' : 'border-[var(--surface-border)] bg-black/5 dark:bg-white/[0.03] hover:border-[var(--accent-color)]/60'}">
-                  <div class="flex items-center justify-between">
+                <div onclick="selectDpFolder('${safeId}', '${safeName}', '${safeLink}')" ondblclick="enterDpFolder('${safeId}', '${safeName}', '${safeLink}')"
+                  class="cursor-pointer p-3 rounded-xl border text-left transition-all flex flex-col justify-between gap-2 ${isSel ? 'border-[var(--accent-color)] bg-[var(--accent-color)]/15 ring-1 ring-[var(--accent-color)]' : 'border-[var(--surface-border)] bg-black/5 dark:bg-white/[0.03] hover:border-[var(--accent-color)]/60'}">
+                  <div class="flex items-center justify-between gap-1">
                     <i data-lucide="folder" class="w-7 h-7 ${isSel ? 'accent-text' : 'text-amber-400'}"></i>
                     ${isSel ? '<i data-lucide="check-circle-2" class="w-4 h-4 accent-text"></i>' : ''}
                   </div>
                   <div class="text-xs font-semibold line-clamp-2 leading-snug">${f.name}</div>
-                </button>
+                  ${googleAccessToken ? `<button type="button" onclick="event.stopPropagation(); enterDpFolder('${safeId}', '${safeName}', '${safeLink}')" class="text-[10px] font-bold accent-text hover:underline self-start flex items-center gap-0.5">Buka <i data-lucide="chevron-right" class="w-3 h-3"></i></button>` : ''}
+                </div>
               `;
             }).join('')}
           </div>
@@ -1564,12 +1650,13 @@
               const safeId = String(f.id).replace(/'/g, "\\'");
               const safeLink = String(f.webViewLink || '').replace(/'/g, "\\'");
               return `
-                <button type="button" onclick="selectDpFolder('${safeId}', '${safeName}', '${safeLink}')" ondblclick="confirmDrivePickerSelection()"
-                  class="w-full px-3.5 py-2.5 rounded-xl border text-left transition-all flex items-center gap-3 ${isSel ? 'border-[var(--accent-color)] bg-[var(--accent-color)]/15' : 'border-transparent hover:bg-black/5 dark:hover:bg-white/5'}">
+                <div onclick="selectDpFolder('${safeId}', '${safeName}', '${safeLink}')" ondblclick="enterDpFolder('${safeId}', '${safeName}', '${safeLink}')"
+                  class="cursor-pointer w-full px-3.5 py-2.5 rounded-xl border text-left transition-all flex items-center gap-3 ${isSel ? 'border-[var(--accent-color)] bg-[var(--accent-color)]/15' : 'border-transparent hover:bg-black/5 dark:hover:bg-white/5'}">
                   <i data-lucide="folder" class="w-5 h-5 shrink-0 ${isSel ? 'accent-text' : 'text-amber-400'}"></i>
                   <span class="text-xs sm:text-sm font-medium truncate flex-1">${f.name}</span>
+                  ${googleAccessToken ? `<button type="button" onclick="event.stopPropagation(); enterDpFolder('${safeId}', '${safeName}', '${safeLink}')" class="px-2.5 py-1 rounded-lg bg-black/10 dark:bg-white/10 hover:opacity-80 text-[10px] font-bold shrink-0 flex items-center gap-0.5">Buka <i data-lucide="chevron-right" class="w-3 h-3"></i></button>` : ''}
                   ${isSel ? '<i data-lucide="check" class="w-4 h-4 accent-text shrink-0"></i>' : ''}
-                </button>
+                </div>
               `;
             }).join('')}
           </div>
