@@ -2053,6 +2053,11 @@
                   <i data-lucide="aperture" class="w-4 h-4 accent-text"></i>
                   Simulasi Ambil Foto
                 </button>
+                <label class="cursor-pointer py-2.5 px-4 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 text-xs font-bold flex items-center gap-2 transition">
+                  <i data-lucide="image-plus" class="w-4 h-4 accent-text"></i>
+                  Import dari Galeri / Kabel
+                  <input type="file" accept="image/*" multiple class="hidden" onchange="handleImportGalleryPhotos(event)" />
+                </label>
               </div>
               ${!project.cameraConnected && isWebUsbSupported ? `
                 <button onclick="connectUsbCamera(true)" class="w-full py-1.5 text-[11px] opacity-60 hover:opacity-100 underline decoration-dotted transition">
@@ -2137,33 +2142,54 @@
           ) || ifaceList[0];
 
           if (ptpIface) {
-            await device.claimInterface(ptpIface.interfaceNumber);
+            // Coba klaim interface dengan retry & reset ringan jika sempat terkunci
+            try {
+              await device.claimInterface(ptpIface.interfaceNumber);
+            } catch (firstErr) {
+              await new Promise(r => setTimeout(r, 250));
+              await device.claimInterface(ptpIface.interfaceNumber);
+            }
             interfaceClaimed = true;
 
-            // Kirim sinyal jabat tangan PTP OpenSession (opcode 0x1002) agar kamera tidak stuck "Connecting..."
+            // Kirim sinyal jabat tangan PTP OpenSession (0x1002) lalu GetDeviceInfo (0x1001)
             const alt = ptpIface.alternates?.find(a => a.interfaceClass === 6) || ptpIface.alternates?.[0];
+            if (alt && typeof alt.alternateSetting === 'number') {
+              await device.selectAlternateInterface(ptpIface.interfaceNumber, alt.alternateSetting).catch(() => {});
+            }
             const outEndpoint = alt?.endpoints?.find(ep => ep.direction === 'out' && ep.type === 'bulk');
             const inEndpoint = alt?.endpoints?.find(ep => ep.direction === 'in' && ep.type === 'bulk');
 
             if (outEndpoint) {
-              // Format PTP Container: Length (16 byte), Type (1 = Command), Code (0x1002 = OpenSession), TransactionID (0), SessionID (1)
+              // 1. PTP OpenSession (opcode 0x1002, Session ID = 1)
               const openSessionPacket = new Uint8Array([
                 0x10, 0x00, 0x00, 0x00, // Length = 16
                 0x01, 0x00,             // Type = Command Block
                 0x02, 0x10,             // Opcode = 0x1002 (OpenSession)
-                0x00, 0x00, 0x00, 0x00, // Transaction ID = 0
+                0x01, 0x00, 0x00, 0x00, // Transaction ID = 1
                 0x01, 0x00, 0x00, 0x00  // Session ID = 1
               ]);
               await device.transferOut(outEndpoint.endpointNumber, openSessionPacket);
               if (inEndpoint) {
                 await device.transferIn(inEndpoint.endpointNumber, 64).catch(() => {});
               }
-              statusNote = 'Sesi PTP (OpenSession) berhasil dikirim ke kamera!';
+
+              // 2. PTP GetDeviceInfo (opcode 0x1001) untuk memicu kamera selesai "Connecting..."
+              const getDeviceInfoPacket = new Uint8Array([
+                0x0C, 0x00, 0x00, 0x00, // Length = 12
+                0x01, 0x00,             // Type = Command Block
+                0x01, 0x10,             // Opcode = 0x1001 (GetDeviceInfo)
+                0x02, 0x00, 0x00, 0x00  // Transaction ID = 2
+              ]);
+              await device.transferOut(outEndpoint.endpointNumber, getDeviceInfoPacket).catch(() => {});
+              if (inEndpoint) {
+                await device.transferIn(inEndpoint.endpointNumber, 512).catch(() => {});
+              }
+              statusNote = 'Sesi PTP (OpenSession + GetDeviceInfo) berhasil dikirim ke kamera!';
             }
           }
         } catch (connErr) {
           console.warn('WebUSB claimInterface warning:', connErr);
-          statusNote = 'Perangkat terdeteksi, namun interface USB/PTP sedang dikunci oleh OS/Android. Pastikan tidak ada aplikasi kamera/galeri lain yang berjalan.';
+          statusNote = 'Interface USB/PTP dikunci oleh OS. Anda tetap bisa pakai tombol "Import dari Galeri / Kabel" di bawah untuk langsung memproses foto.';
         }
 
         usbDeviceInfo = {
@@ -2227,6 +2253,41 @@
       saveState();
       showToast(`Foto baru SORIA_0${num}.JPG masuk via Tether!`);
       render();
+    }
+
+    function handleImportGalleryPhotos(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      const p = getActiveProject();
+      if (!p) return;
+      const now = new Date();
+      const timeStr = now.toTimeString().slice(0, 5);
+
+      files.forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const orientation = img.height > img.width ? 'portrait' : 'landscape';
+            const sizeMb = (file.size / (1024 * 1024)).toFixed(1) + ' MB';
+            p.photos.unshift({
+              id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+              name: file.name,
+              orientation,
+              url: e.target.result,
+              size: sizeMb,
+              status: p.drive.connected ? 'uploaded' : 'queue',
+              time: timeStr
+            });
+            saveState();
+            render();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      showToast(`${files.length} foto berhasil diimpor ke project!`, 'success');
+      event.target.value = '';
     }
 
     function setPhotoViewMode(mode) {
