@@ -2139,6 +2139,27 @@
           if (ptpIface) {
             await device.claimInterface(ptpIface.interfaceNumber);
             interfaceClaimed = true;
+
+            // Kirim sinyal jabat tangan PTP OpenSession (opcode 0x1002) agar kamera tidak stuck "Connecting..."
+            const alt = ptpIface.alternates?.find(a => a.interfaceClass === 6) || ptpIface.alternates?.[0];
+            const outEndpoint = alt?.endpoints?.find(ep => ep.direction === 'out' && ep.type === 'bulk');
+            const inEndpoint = alt?.endpoints?.find(ep => ep.direction === 'in' && ep.type === 'bulk');
+
+            if (outEndpoint) {
+              // Format PTP Container: Length (16 byte), Type (1 = Command), Code (0x1002 = OpenSession), TransactionID (0), SessionID (1)
+              const openSessionPacket = new Uint8Array([
+                0x10, 0x00, 0x00, 0x00, // Length = 16
+                0x01, 0x00,             // Type = Command Block
+                0x02, 0x10,             // Opcode = 0x1002 (OpenSession)
+                0x00, 0x00, 0x00, 0x00, // Transaction ID = 0
+                0x01, 0x00, 0x00, 0x00  // Session ID = 1
+              ]);
+              await device.transferOut(outEndpoint.endpointNumber, openSessionPacket);
+              if (inEndpoint) {
+                await device.transferIn(inEndpoint.endpointNumber, 64).catch(() => {});
+              }
+              statusNote = 'Sesi PTP (OpenSession) berhasil dikirim ke kamera!';
+            }
           }
         } catch (connErr) {
           console.warn('WebUSB claimInterface warning:', connErr);
