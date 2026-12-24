@@ -1079,11 +1079,15 @@
                 <span class="text-[10px] opacity-60">Wajib untuk akses My Drive asli</span>
               </div>
               <input id="google-client-id-input" type="text" value="${clientId}"
-                onchange="saveGoogleClientId(this.value)"
+                oninput="saveGoogleClientId(this.value, true)"
+                onchange="saveGoogleClientId(this.value, false)"
                 placeholder="xxxxx.apps.googleusercontent.com"
                 class="w-full px-3 py-2 rounded-lg bg-black/10 dark:bg-black/30 border border-[var(--surface-border)] text-xs font-mono focus:outline-none focus:border-[var(--accent-color)]" />
+              <div id="google-client-id-status" class="text-[10px] font-mono ${clientId.endsWith('.apps.googleusercontent.com') ? 'text-emerald-400' : 'text-amber-400'}">
+                ${clientId ? (clientId.endsWith('.apps.googleusercontent.com') ? '✓ Format Client ID valid (' + clientId.slice(0, 18) + '...)' : '⚠ Pastikan berakhiran .apps.googleusercontent.com') : 'Belum diisi (mode simulasi)'}
+              </div>
               <p class="text-[10px] opacity-60 leading-relaxed">
-                Kosongkan jika hanya ingin simulasi UI. Untuk akses <strong>My Drive asli</strong>, masukkan Client ID dari Google Cloud Console (Authorized JS Origin: <span class="font-mono">${window.location.origin}</span>).
+                Untuk akses <strong>My Drive asli</strong>, masukkan Client ID dari Google Cloud Console (Authorized JS Origin: <span class="font-mono">${window.location.origin}</span>).
               </p>
             </div>
 
@@ -1139,16 +1143,16 @@
               <h3 class="font-bold text-base">QR Code Project</h3>
               <p class="text-xs opacity-60 mt-1">Scan untuk membuka folder Google Drive project ini</p>
             </div>
-            <div class="bg-white p-4 rounded-2xl shadow-inner">
+            <div class="bg-white p-4 rounded-2xl shadow-inner inline-block">
               <div id="qr-drive-container" class="qr-wrapper"></div>
             </div>
-            <p class="text-[11px] font-mono opacity-60 break-all max-w-xs">${d.shareUrl}</p>
-            <div class="flex flex-wrap gap-2 justify-center">
-              <button onclick="downloadQrCanvas('qr-drive-container')" class="px-4 py-2.5 rounded-xl accent-bg text-black text-xs font-bold flex items-center gap-2 hover:opacity-90">
-                <i data-lucide="download" class="w-4 h-4"></i> Unduh QR Code
+            <div class="text-[11px] font-mono opacity-60 break-all px-2">${d.shareUrl}</div>
+            <div class="flex flex-wrap gap-2 justify-center w-full">
+              <button onclick="downloadQrCanvas('qr-drive-container')" class="px-4 py-2.5 rounded-xl accent-bg text-black text-xs font-bold flex items-center gap-1.5 hover:opacity-90">
+                <i data-lucide="download" class="w-4 h-4"></i> Unduh QR
               </button>
-              <button onclick="copyText('${d.shareUrl}', 'Link Drive disalin!')" class="px-4 py-2.5 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-bold flex items-center gap-2 hover:opacity-80">
-                <i data-lucide="link" class="w-4 h-4"></i> Salin Link
+              <button onclick="copyText('${d.shareUrl}', 'Link Drive disalin!')" class="px-4 py-2.5 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-bold flex items-center gap-1.5 hover:opacity-80">
+                <i data-lucide="copy" class="w-4 h-4"></i> Salin Link
               </button>
             </div>
           </div>
@@ -1156,10 +1160,24 @@
       `;
     }
 
-    function saveGoogleClientId(val) {
-      state.appSettings.googleClientId = val.trim();
+    function saveGoogleClientId(val, silent = false) {
+      const cleaned = (val || '').replace(/\s+/g, '').trim();
+      state.appSettings.googleClientId = cleaned;
       saveState();
-      showToast('Google OAuth Client ID disimpan.', 'success');
+      const statusEl = document.getElementById('google-client-id-status');
+      if (statusEl) {
+        if (!cleaned) {
+          statusEl.className = 'text-[10px] font-mono text-amber-400';
+          statusEl.textContent = 'Belum diisi (mode simulasi)';
+        } else if (cleaned.endsWith('.apps.googleusercontent.com')) {
+          statusEl.className = 'text-[10px] font-mono text-emerald-400';
+          statusEl.textContent = '✓ Format Client ID valid (' + cleaned.slice(0, 18) + '...)';
+        } else {
+          statusEl.className = 'text-[10px] font-mono text-amber-400';
+          statusEl.textContent = '⚠ Pastikan berakhiran .apps.googleusercontent.com';
+        }
+      }
+      if (!silent) showToast('Google OAuth Client ID disimpan.', 'success');
     }
 
     function toggleDriveConnection() {
@@ -1177,7 +1195,13 @@
         showToast('Koneksi Google Drive diputus.', 'info');
         render();
       } else {
-        const clientId = (state.appSettings.googleClientId || '').trim();
+        // Baca langsung dari input terbaru & bersihkan spasi/baris baru
+        const inputEl = document.getElementById('google-client-id-input');
+        const rawVal = inputEl ? inputEl.value : (state.appSettings.googleClientId || '');
+        const clientId = rawVal.replace(/\s+/g, '').trim();
+        state.appSettings.googleClientId = clientId;
+        saveState();
+
         if (clientId && window.google?.accounts?.oauth2) {
           connectRealGoogleDrive(clientId);
         } else {
