@@ -260,6 +260,54 @@
     </div>
   </div>
 
+  <!-- ==================== MODAL: HUBUNGKAN AKUN GOOGLE DRIVE ==================== -->
+  <div id="modal-drive-auth" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="card-surface w-full max-w-md rounded-2xl p-6 shadow-2xl fade-in space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold flex items-center gap-2">
+          <i data-lucide="cloud" class="w-5 h-5 accent-text"></i>
+          <span>Hubungkan Akun Google Drive</span>
+        </h3>
+        <button onclick="closeDriveAuthModal()" class="p-1.5 rounded-lg hover:bg-black/10 dark:hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Pilihan Otomatis Email di Device -->
+      <div class="space-y-2">
+        <div class="text-xs font-semibold uppercase tracking-wider opacity-70">Pilih Cepat Email di Device</div>
+        <div id="drive-device-accounts" class="space-y-2 max-h-40 overflow-y-auto pr-1">
+          <!-- Diisi dinamis oleh JS -->
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="h-px flex-1 bg-[var(--surface-border)]"></div>
+        <span class="text-[10px] font-bold uppercase tracking-widest opacity-50">atau login manual</span>
+        <div class="h-px flex-1 bg-[var(--surface-border)]"></div>
+      </div>
+
+      <!-- Form Email & Konfirmasi Password -->
+      <form onsubmit="handleDriveManualAuth(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold opacity-70 mb-1">Email Google</label>
+          <input id="drive-auth-email" type="email" required placeholder="nama@gmail.com" class="w-full px-4 py-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] focus:outline-none focus:border-[var(--accent-color)] text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold opacity-70 mb-1">Konfirmasi Password</label>
+          <input id="drive-auth-password" type="password" required minlength="4" placeholder="Masukkan password akun..." class="w-full px-4 py-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] focus:outline-none focus:border-[var(--accent-color)] text-sm" />
+        </div>
+        <p class="text-[10px] opacity-55 leading-relaxed">
+          *Simulasi koneksi UI: Password hanya digunakan untuk verifikasi tampilan dan <strong>tidak dikirim atau disimpan</strong> di browser/server mana pun.
+        </p>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeDriveAuthModal()" class="px-4 py-2.5 rounded-xl text-xs font-medium opacity-75 hover:opacity-100">Batal</button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl accent-bg text-black text-xs font-bold shadow-lg hover:opacity-90 transition">Konfirmasi & Hubungkan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ==================== MODAL: POP UP QR CODE PROJECT ==================== -->
   <div id="modal-qr-popup" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
     <div class="card-surface w-full max-w-sm rounded-3xl p-6 text-center shadow-2xl fade-in space-y-5 relative">
@@ -1076,9 +1124,81 @@
 
     function toggleDriveConnection() {
       const p = getActiveProject();
-      p.drive.connected = !p.drive.connected;
+      if (!p) return;
+      if (p.drive.connected) {
+        p.drive.connected = false;
+        saveState();
+        showToast('Koneksi Drive diputus.', 'info');
+        render();
+      } else {
+        openDriveAuthModal();
+      }
+    }
+
+    function openDriveAuthModal() {
+      const modal = document.getElementById('modal-drive-auth');
+      const listEl = document.getElementById('drive-device-accounts');
+      const emailInput = document.getElementById('drive-auth-email');
+      const passInput = document.getElementById('drive-auth-password');
+
+      // Kumpulkan email yang tersedia dari akun aplikasi & project
+      const candidates = Array.from(new Set([
+        state.user?.email,
+        'soriastudio.drive@gmail.com',
+        'admin@soriastudio.com'
+      ].filter(Boolean)));
+
+      listEl.innerHTML = candidates.map(email => `
+        <button type="button" onclick="selectDeviceDriveAccount('${email}')" class="w-full p-3 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 border border-[var(--surface-border)] hover:border-[var(--accent-color)] flex items-center gap-3 text-left transition">
+          <div class="w-8 h-8 rounded-full accent-bg text-black font-bold text-xs flex items-center justify-center shrink-0">
+            ${email.charAt(0).toUpperCase()}
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold truncate">${email}</div>
+            <div class="text-[10px] opacity-60">Tersedia di perangkat ini</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 opacity-50 shrink-0"></i>
+        </button>
+      `).join('');
+
+      emailInput.value = '';
+      passInput.value = '';
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeDriveAuthModal() {
+      document.getElementById('modal-drive-auth').classList.add('hidden');
+    }
+
+    function selectDeviceDriveAccount(email) {
+      const p = getActiveProject();
+      if (!p) return;
+      p.drive.accountEmail = email;
+      p.drive.connected = true;
       saveState();
-      showToast(p.drive.connected ? 'Google Drive berhasil terhubung!' : 'Koneksi Drive diputus.', p.drive.connected ? 'success' : 'info');
+      closeDriveAuthModal();
+      showToast(`Google Drive terhubung ke ${email}!`, 'success');
+      render();
+    }
+
+    function handleDriveManualAuth(e) {
+      e.preventDefault();
+      const email = document.getElementById('drive-auth-email').value.trim();
+      const pass = document.getElementById('drive-auth-password').value;
+      if (!email || pass.length < 4) {
+        showToast('Masukkan email valid & password minimal 4 karakter.', 'error');
+        return;
+      }
+      const p = getActiveProject();
+      if (!p) return;
+      p.drive.accountEmail = email;
+      p.drive.connected = true;
+      // Kosongkan input password segera demi keamanan UI
+      document.getElementById('drive-auth-password').value = '';
+      saveState();
+      closeDriveAuthModal();
+      showToast(`Berhasil terhubung ke ${email}!`, 'success');
       render();
     }
     function updateDriveFolder(val) {
