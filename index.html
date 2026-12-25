@@ -186,7 +186,7 @@
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span>Soria Studio Engine</span>
         </div>
-        <p class="opacity-60 text-[11px]">Tether PTP Ready • v2.4</p>
+        <p class="opacity-60 text-[11px]">Tether PTP Ready • v2.5</p>
       </div>
     </div>
   </aside>
@@ -426,6 +426,7 @@
     // 1. DEFAULT DATA & STATE MANAGEMENT (LOCALSTORAGE)
     // =========================================================================
     const STORAGE_KEY = 'soria_photoshare_state_v1';
+    const VERCEL_APP_URL = 'https://soria-photoshare-new.vercel.app';
 
     const SAMPLE_PHOTOS = [
       { id: 'p1', name: 'SORIA_0101.JPG', orientation: 'landscape', url: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80', size: '3.2 MB', status: 'uploaded', time: '20:01' },
@@ -545,17 +546,29 @@
     let state = loadState();
     let lightboxIndex = 0;
 
+    // Deteksi Lingkungan (APK Capacitor vs Chrome Android vs WebView in-app seperti WhatsApp)
+    const isNativeApk = () => Boolean(window.SoriaNativeUSB && typeof window.SoriaNativeUSB.openExternalUrl === 'function');
+    const isAndroidWebView = () => /; wv\)/i.test(navigator.userAgent || '') && !window.SoriaNativeUSB;
+
     // WebUSB Runtime State (tidak disimpan ke localStorage karena berupa objek USBDevice aktif)
     let activeUsbDevice = null;
     let usbDeviceInfo = null; // { productName, manufacturerName, vendorIdHex, productIdHex, serialNumber, statusNote, interfaceClaimed }
     const isWebUsbSupported = typeof navigator !== 'undefined' && 'usb' in navigator;
 
+    // Auto-Watch Folder Runtime State (untuk tether USB via Sony Imaging Edge / Capture One tanpa ganti driver)
+    let watchDirHandle = null;
+    let watchTimer = null;
+    let watchKnownFiles = new Set();
+    let isWatchActive = false;
+    const isFsAccessSupported = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
+
     // Google Drive OAuth Runtime State
+    const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive email profile';
     let googleAccessToken = null;
     let isDriveLoading = false;
-    const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/userinfo.email';
+    let isHandlingGoogleToken = false;
+    let lastHandledNativeToken = null;
 
-    // Drive Folder Picker Runtime State
     let dpViewMode = 'grid'; // grid | list
     let dpPath = [{ id: 'root', name: 'My Drive' }];
     let dpTempSelected = null; // { id, name, webViewLink }
@@ -630,6 +643,7 @@
 
     function showToast(msg, type = 'success') {
       const container = document.getElementById('toast-container');
+      if (!container) return;
       const el = document.createElement('div');
       const colors = type === 'success'
         ? 'bg-emerald-600 text-white'
@@ -639,7 +653,7 @@
       el.className = `${colors} px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 pointer-events-auto fade-in`;
       el.innerHTML = `<span>${msg}</span>`;
       container.appendChild(el);
-      setTimeout(() => el.remove(), 2800);
+      setTimeout(() => el.remove(), 3500);
     }
 
     function copyText(text, successMsg = 'Disalin ke clipboard!') {
@@ -699,6 +713,7 @@
       applyTheme();
       updateNavHighlights();
       const container = document.getElementById('main-content');
+      if (!container) return;
 
       if (state.route === 'home') {
         container.innerHTML = renderHome();
@@ -862,6 +877,12 @@
     }
     function setProjectViewMode(mode) {
       state.projectViewMode = mode;
+      saveState();
+      render();
+    }
+
+    function setPhotoViewMode(mode) {
+      state.photoViewMode = mode;
       saveState();
       render();
     }
@@ -1113,6 +1134,7 @@
       const d = project.drive;
       const clientId = state.appSettings.googleClientId || '';
       const hasRealToken = Boolean(googleAccessToken);
+      const inAppWarning = isAndroidWebView();
       return `
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <!-- Google Drive Connection & Folder -->
@@ -1130,6 +1152,13 @@
               </span>
             </div>
 
+            ${inAppWarning ? `
+              <div class="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200 space-y-1">
+                <div class="font-bold">Terdeteksi Browser In-App (WhatsApp/Lainnya)</div>
+                <p class="opacity-90 leading-relaxed">Google memblokir login di browser dalam aplikasi lain. Tekan ikon menu <strong>(⋮)</strong> di pojok kanan atas lalu pilih <strong>Buka di Chrome</strong>.</p>
+              </div>
+            ` : ''}
+
             <!-- Google OAuth Client ID Setup -->
             <div class="p-3.5 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] space-y-2">
               <div class="flex items-center justify-between gap-2">
@@ -1145,18 +1174,27 @@
                 ${clientId ? (clientId.endsWith('.apps.googleusercontent.com') ? '✓ Format Client ID valid (' + clientId.slice(0, 18) + '...)' : '⚠ Pastikan berakhiran .apps.googleusercontent.com') : 'Belum diisi (mode simulasi)'}
               </div>
               <p class="text-[10px] opacity-60 leading-relaxed">
-                Untuk akses <strong>My Drive asli</strong>, masukkan Client ID dari Google Cloud Console (Authorized JS Origin: <span class="font-mono">${window.location.origin}</span>).
+                Untuk login di <strong>HP Android (Chrome / APK)</strong>, pastikan <span class="font-mono">${VERCEL_APP_URL}</span> sudah ditambahkan ke <strong>Authorised JavaScript origins</strong> &amp; <strong>Authorised redirect URIs</strong> di Google Cloud Console.
               </p>
             </div>
 
-            <div class="p-4 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <div class="text-xs opacity-60">Akun Tertaut</div>
-                <div class="text-sm font-semibold truncate">${d.connected ? d.accountEmail : 'Tidak ada akun terhubung'}</div>
+            <div class="space-y-2">
+              <div class="p-4 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="text-xs opacity-60">Akun Tertaut</div>
+                  <div class="text-sm font-semibold truncate">${d.connected ? d.accountEmail : 'Tidak ada akun terhubung'}</div>
+                </div>
+                <button id="btn-connect-drive" onclick="toggleDriveConnection()" ${isDriveLoading ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${d.connected ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'accent-bg text-black hover:opacity-90'}">
+                  ${isDriveLoading ? 'Memuat...' : (d.connected ? 'Putuskan' : 'Hubungkan Akun')}
+                </button>
               </div>
-              <button onclick="toggleDriveConnection()" ${isDriveLoading ? 'disabled' : ''} class="px-4 py-2 rounded-xl text-xs font-bold shrink-0 ${d.connected ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'accent-bg text-black hover:opacity-90'}">
-                ${isDriveLoading ? 'Memuat...' : (d.connected ? 'Putuskan' : 'Hubungkan Akun')}
-              </button>
+              ${!d.connected && clientId ? `
+                <div class="text-right">
+                  <button type="button" onclick="startGoogleRedirectAuth(null, isNativeApk() ? 'apk' : 'web')" class="text-[11px] font-semibold accent-text hover:underline">
+                    ${isNativeApk() ? 'Login via Chrome Eksternal →' : 'Pop-up gagal di HP Android? Login Tanpa Pop-up (Mode Redirect) →'}
+                  </button>
+                </div>
+              ` : ''}
             </div>
 
             <!-- Folder Picker -->
@@ -1248,6 +1286,7 @@
           } catch (e) {}
         }
         googleAccessToken = null;
+        lastHandledNativeToken = null;
         p.drive.connected = false;
         saveState();
         showToast('Koneksi Google Drive diputus.', 'info');
@@ -1260,7 +1299,7 @@
         state.appSettings.googleClientId = clientId;
         saveState();
 
-        if (clientId && window.google?.accounts?.oauth2) {
+        if (clientId) {
           connectRealGoogleDrive(clientId);
         } else {
           openDriveAuthModal();
@@ -1268,19 +1307,129 @@
       }
     }
 
+    // Login Google OAuth 2.0 via Full-Page Redirect (untuk Chrome Android & APK Eksternal)
+    function startGoogleRedirectAuth(clientIdOverride = null, source = 'web') {
+      const p = getActiveProject();
+      if (!p) return;
+      const inputEl = document.getElementById('google-client-id-input');
+      const rawVal = clientIdOverride || (inputEl ? inputEl.value : (state.appSettings.googleClientId || ''));
+      const clientId = rawVal.replace(/\s+/g, '').trim();
+      if (!clientId) {
+        showToast('Masukkan Google OAuth Client ID terlebih dahulu.', 'error');
+        return;
+      }
+      state.appSettings.googleClientId = clientId;
+      saveState();
+
+      const redirectUri = (source === 'apk' || window.location.origin === 'https://localhost' || window.location.protocol === 'capacitor:' || window.location.protocol === 'file:')
+        ? VERCEL_APP_URL
+        : window.location.origin;
+
+      const oauthState = `${source}_${p.id}`;
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'token',
+        scope: GOOGLE_DRIVE_SCOPE,
+        include_granted_scopes: 'true',
+        prompt: 'select_account',
+        state: oauthState
+      });
+      const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+
+      if (isNativeApk()) {
+        showToast('Membuka Chrome untuk login Google...', 'info');
+        window.SoriaNativeUSB.openExternalUrl(authUrl);
+      } else {
+        window.location.href = authUrl;
+      }
+    }
+
+    async function completeGoogleDriveLogin(accessToken, targetProjectId = null) {
+      if (!accessToken || isHandlingGoogleToken) return;
+      isHandlingGoogleToken = true;
+      isDriveLoading = true;
+      googleAccessToken = accessToken;
+
+      if (targetProjectId) {
+        const exists = state.projects.find(item => item.id === targetProjectId);
+        if (exists) {
+          state.activeProjectId = targetProjectId;
+          state.route = 'project';
+          state.activeProjectTab = 'drive';
+        }
+      }
+
+      const p = getActiveProject();
+      if (!p) {
+        isDriveLoading = false;
+        isHandlingGoogleToken = false;
+        render();
+        return;
+      }
+
+      render();
+      try {
+        // 1. Ambil email akun Google yang login
+        const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+          headers: { Authorization: `Bearer ${googleAccessToken}` }
+        });
+        const userInfo = await userRes.json();
+        if (userInfo?.email) {
+          p.drive.accountEmail = userInfo.email;
+        }
+        p.drive.connected = true;
+        // 2. Ambil daftar folder asli dari My Drive
+        await fetchMyDriveFolders(true);
+        saveState();
+        showToast(`Terhubung ke My Drive (${p.drive.accountEmail})!`, 'success');
+      } catch (apiErr) {
+        console.error('Google Drive API error:', apiErr);
+        showToast('Terhubung, tetapi gagal memuat folder My Drive.', 'error');
+      } finally {
+        isDriveLoading = false;
+        isHandlingGoogleToken = false;
+        render();
+      }
+    }
+
     function connectRealGoogleDrive(clientId) {
       const p = getActiveProject();
       if (!p) return;
+
+      // 1. Di dalam APK Android: gunakan Chrome eksternal agar tidak diblokir Google WebView
+      if (isNativeApk()) {
+        startGoogleRedirectAuth(clientId, 'apk');
+        return;
+      }
+
+      // 2. Di browser in-app Android (seperti link dari WhatsApp)
+      if (isAndroidWebView()) {
+        showToast('Google memblokir login di browser WhatsApp/in-app. Tekan (⋮) → "Buka di Chrome".', 'error');
+        return;
+      }
+
+      // 3. Jika script GIS belum termuat, langsung pakai Mode Redirect
+      if (!window.google?.accounts?.oauth2) {
+        startGoogleRedirectAuth(clientId, 'web');
+        return;
+      }
+
       try {
-        isDriveLoading = true;
-        render();
+        // PENTING: Jangan panggil render() sebelum requestAccessToken() agar pop-up blocker Chrome Android tidak memblokir!
+        const btn = document.getElementById('btn-connect-drive');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Membuka Google...';
+        }
+
         const tokenClient = google.accounts.oauth2.initTokenClient({
           client_id: clientId,
           scope: GOOGLE_DRIVE_SCOPE,
           error_callback: (err) => {
             isDriveLoading = false;
             console.warn('Google OAuth popup error/closed:', err);
-            showToast('Pop-up Google ditutup atau gagal. Silakan coba lagi.', 'info');
+            showToast('Pop-up Google diblokir/ditutup. Klik "Login Tanpa Pop-up (Mode Redirect)" di bawah.', 'error');
             render();
           },
           callback: async (resp) => {
@@ -1290,38 +1439,91 @@
               render();
               return;
             }
-            googleAccessToken = resp.access_token;
-            try {
-              // 1. Ambil email akun Google yang login
-              const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${googleAccessToken}` }
-              });
-              const userInfo = await userRes.json();
-              if (userInfo?.email) {
-                p.drive.accountEmail = userInfo.email;
-              }
-              p.drive.connected = true;
-              // 2. Ambil daftar folder asli dari My Drive
-              await fetchMyDriveFolders(true);
-              saveState();
-              showToast(`Terhubung ke My Drive (${p.drive.accountEmail})!`, 'success');
-            } catch (apiErr) {
-              console.error('Google Drive API error:', apiErr);
-              showToast('Terhubung, tetapi gagal memuat folder My Drive.', 'error');
-            } finally {
-              isDriveLoading = false;
-              render();
-            }
+            await completeGoogleDriveLogin(resp.access_token, p.id);
           }
         });
+        isDriveLoading = true;
         tokenClient.requestAccessToken({ prompt: 'select_account' });
       } catch (err) {
         isDriveLoading = false;
         console.error(err);
-        showToast('Gagal membuka login Google. Periksa Client ID.', 'error');
-        render();
+        showToast('Pop-up gagal. Mengalihkan ke Mode Redirect...', 'info');
+        startGoogleRedirectAuth(clientId, 'web');
       }
     }
+
+    // Halaman jembatan di Chrome Android saat token perlu dikembalikan ke APK
+    function renderApkReturnBridge(deepLinkUrl) {
+      const safeHref = String(deepLinkUrl).replace(/"/g, '&quot;');
+      document.body.innerHTML = `
+        <div class="min-h-screen w-full flex items-center justify-center p-6 bg-[#0f1115] text-white">
+          <div class="max-w-sm w-full rounded-3xl p-6 bg-[#171a21] border border-white/10 text-center space-y-5 shadow-2xl">
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-2xl font-bold">✓</div>
+            <div>
+              <h1 class="text-xl font-extrabold">Login Google Berhasil!</h1>
+              <p class="text-xs opacity-75 mt-1.5 leading-relaxed">Ketuk tombol di bawah untuk mengembalikan akses Google Drive ke aplikasi <strong>SORIA PHOTOSHARE</strong>.</p>
+            </div>
+            <a href="${safeHref}" class="block w-full py-3.5 px-5 rounded-2xl bg-[#d4af37] text-black font-extrabold text-sm shadow-lg">
+              Buka Aplikasi SORIA PHOTOSHARE
+            </a>
+            <p class="text-[11px] opacity-50">Jika aplikasi tidak terbuka otomatis, pastikan APK versi terbaru sudah terinstal.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    function handleIncomingOAuthHash() {
+      const hash = window.location.hash || '';
+      if (hash.includes('error=')) {
+        const errParams = new URLSearchParams(hash.replace(/^#/, ''));
+        const errMsg = errParams.get('error');
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch (e) {}
+        if (errMsg) {
+          setTimeout(() => showToast('Login Google dibatalkan: ' + errMsg, 'info'), 250);
+        }
+        return false;
+      }
+
+      if (!hash.includes('access_token=')) return false;
+
+      const params = new URLSearchParams(hash.replace(/^#/, ''));
+      const token = params.get('access_token');
+      const oauthState = params.get('state') || '';
+      if (!token) return false;
+
+      // Bersihkan token dari URL bar
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (e) {}
+
+      // Jika login berasal dari APK Android, kirim token balik ke aplikasi via deep link
+      if (oauthState.startsWith('apk_') && !window.SoriaNativeUSB) {
+        const deepLinkUrl = `soriaphotoshare://oauth#access_token=${encodeURIComponent(token)}&state=${encodeURIComponent(oauthState)}`;
+        renderApkReturnBridge(deepLinkUrl);
+        setTimeout(() => {
+          window.location.href = deepLinkUrl;
+        }, 350);
+        return true;
+      }
+
+      // Jika login Mode Redirect di Chrome Android / Web biasa
+      const targetProjectId = oauthState.startsWith('web_') ? oauthState.slice(4) : null;
+      completeGoogleDriveLogin(token, targetProjectId);
+      return true;
+    }
+
+    // Callback token Google Drive dari MainActivity.java (APK Android Deep Link)
+    window.onNativeGoogleToken = function (token, oauthState) {
+      if (!token || token === lastHandledNativeToken) return;
+      lastHandledNativeToken = token;
+      if (window.SoriaNativeUSB && typeof window.SoriaNativeUSB.clearPendingGoogleAuth === 'function') {
+        window.SoriaNativeUSB.clearPendingGoogleAuth();
+      }
+      const targetProjectId = (oauthState && oauthState.startsWith('apk_')) ? oauthState.slice(4) : null;
+      completeGoogleDriveLogin(token, targetProjectId);
+    };
 
     async function fetchMyDriveFolders(silent = false) {
       const p = getActiveProject();
@@ -1466,7 +1668,6 @@
     async function loadDriveFolderChildren(parentId) {
       const p = getActiveProject();
       if (!p) return;
-      const listEl = document.getElementById('dp-folder-list');
 
       // Mode simulasi jika belum login Google OAuth asli
       if (!googleAccessToken) {
@@ -2002,8 +2203,8 @@
                   <p class="text-[11px] opacity-60 mt-0.5">Mendukung Sony, Canon, Nikon, Fujifilm, Lumix</p>
                 </div>
                 <div class="flex flex-col items-end gap-1 shrink-0">
-                  <span class="px-2.5 py-0.5 rounded-full text-[9px] font-bold ${isWebUsbSupported ? 'bg-blue-500/20 text-blue-400' : 'bg-red-500/20 text-red-400'}">
-                    ${isWebUsbSupported ? 'WebUSB Didukung' : 'Browser Tidak Mendukung WebUSB'}
+                  <span class="px-2.5 py-0.5 rounded-full text-[9px] font-bold ${window.SoriaNativeUSB ? 'bg-emerald-500/20 text-emerald-400' : (isWebUsbSupported ? 'bg-blue-500/20 text-blue-400' : 'bg-red-500/20 text-red-400')}">
+                    ${window.SoriaNativeUSB ? 'Native USB Siap (APK)' : (isWebUsbSupported ? 'WebUSB Didukung' : 'Browser Tidak Mendukung WebUSB')}
                   </span>
                   <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${project.cameraConnected ? 'bg-emerald-500/20 text-emerald-400' : 'bg-black/10 dark:bg-white/10 opacity-70'}">
                     ${project.cameraConnected ? 'Kamera Terhubung' : 'Terputus'}
@@ -2049,6 +2250,10 @@
                     Sambungkan Kamera (USB)
                   </button>
                 `}
+                <button onclick="toggleWatchFolder()" class="py-2.5 px-4 rounded-xl text-xs font-bold flex items-center gap-2 transition ${isWatchActive ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-black/10 dark:bg-white/10 hover:bg-black/20'}">
+                  <i data-lucide="${isWatchActive ? 'eye' : 'folder-sync'}" class="w-4 h-4 ${isWatchActive ? 'animate-pulse' : 'accent-text'}"></i>
+                  ${isWatchActive ? 'Mengawasi Folder...' : 'Auto-Watch Folder'}
+                </button>
                 <button onclick="simulateCapture()" class="py-2.5 px-4 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 text-xs font-bold flex items-center gap-2 transition">
                   <i data-lucide="aperture" class="w-4 h-4 accent-text"></i>
                   Simulasi Ambil Foto
@@ -2113,6 +2318,13 @@
     async function connectUsbCamera(showAllDevices = false) {
       const p = getActiveProject();
       if (!p) return;
+
+      // Jika berjalan di dalam APK Android (Capacitor), gunakan jembatan USB Native (Force Claim)
+      if (window.SoriaNativeUSB && typeof window.SoriaNativeUSB.connectCamera === 'function') {
+        showToast('Meminta izin USB OTG native...', 'info');
+        window.SoriaNativeUSB.connectCamera();
+        return;
+      }
 
       if (!isWebUsbSupported) {
         showToast('Browser ini tidak mendukung WebUSB. Gunakan Chrome Android / Desktop (HTTPS).', 'error');
@@ -2218,6 +2430,10 @@
 
     async function disconnectUsbCamera() {
       const p = getActiveProject();
+      if (window.SoriaNativeUSB && typeof window.SoriaNativeUSB.disconnectCamera === 'function') {
+        window.SoriaNativeUSB.disconnectCamera();
+        return;
+      }
       try {
         if (activeUsbDevice && activeUsbDevice.opened) {
           await activeUsbDevice.close();
@@ -2235,23 +2451,49 @@
       render();
     }
 
+    // Callback status dari MainActivity.java (APK Android Native)
+    window.onNativeUsbStatus = function (connected, message) {
+      const p = getActiveProject();
+      if (p) {
+        p.cameraConnected = Boolean(connected);
+        saveState();
+      }
+      if (connected) {
+        usbDeviceInfo = {
+          productName: message.replace(/^Terhubung \(Native USB\):\s*/, '') || 'Kamera PTP (Native)',
+          manufacturerName: 'Android UsbManager (Force Claim)',
+          vendorIdHex: 'PTP',
+          productIdHex: 'NATIVE',
+          serialNumber: '-',
+          statusNote: 'Interface USB/PTP berhasil diambil alih langsung tanpa terblokir OS.',
+          interfaceClaimed: true
+        };
+        showToast(message, 'success');
+      } else {
+        usbDeviceInfo = null;
+        showToast(message, 'info');
+      }
+      render();
+    };
+
     function simulateCapture() {
       const p = getActiveProject();
-      const num = p.photos.length + 101;
+      if (!p) return;
       const sample = SAMPLE_PHOTOS[Math.floor(Math.random() * SAMPLE_PHOTOS.length)];
-      const now = new Date();
-      const timeStr = now.toTimeString().slice(0, 5);
-      p.photos.unshift({
-        id: 'p_' + Date.now(),
-        name: `SORIA_0${num}.JPG`,
-        orientation: sample.orientation,
+      const nextNum = String(p.photos.length + 101).padStart(4, '0');
+      const timeStr = new Date().toTimeString().slice(0, 5);
+      const newPhoto = {
+        id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+        name: `SORIA_${nextNum}.JPG`,
+        orientation: sample.orientation || 'landscape',
         url: sample.url,
-        size: (2.4 + Math.random() * 1.4).toFixed(1) + ' MB',
+        size: sample.size || '3.0 MB',
         status: p.drive.connected ? 'uploaded' : 'queue',
         time: timeStr
-      });
+      };
+      p.photos.unshift(newPhoto);
       saveState();
-      showToast(`Foto baru SORIA_0${num}.JPG masuk via Tether!`);
+      showToast(`Simulasi jepret berhasil: ${newPhoto.name}`, 'success');
       render();
     }
 
@@ -2260,16 +2502,15 @@
       if (!files.length) return;
       const p = getActiveProject();
       if (!p) return;
-      const now = new Date();
-      const timeStr = now.toTimeString().slice(0, 5);
 
-      files.forEach((file) => {
+      files.forEach(file => {
         const reader = new FileReader();
         reader.onload = (e) => {
           const img = new Image();
           img.onload = () => {
             const orientation = img.height > img.width ? 'portrait' : 'landscape';
             const sizeMb = (file.size / (1024 * 1024)).toFixed(1) + ' MB';
+            const timeStr = new Date().toTimeString().slice(0, 5);
             p.photos.unshift({
               id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
               name: file.name,
@@ -2290,14 +2531,101 @@
       event.target.value = '';
     }
 
-    function setPhotoViewMode(mode) {
-      state.photoViewMode = mode;
-      saveState();
+    // -------------------------------------------------------------------------
+    // AUTO-WATCH FOLDER (USB TETHER TANPA UBAH DRIVER VIA IMAGING EDGE / ETC)
+    // -------------------------------------------------------------------------
+    async function toggleWatchFolder() {
+      if (isWatchActive) {
+        stopWatchFolder();
+        return;
+      }
+      if (!isFsAccessSupported) {
+        showToast('Browser ini tidak mendukung Auto-Watch Folder. Gunakan Chrome / Edge di PC/Laptop.', 'error');
+        return;
+      }
+      try {
+        watchDirHandle = await window.showDirectoryPicker({ mode: 'read' });
+        watchKnownFiles = new Set();
+        // Tandai file yang sudah ada sebelumnya agar tidak dobel
+        for await (const entry of watchDirHandle.values()) {
+          if (entry.kind === 'file' && /\.(jpe?g|png|webp)$/i.test(entry.name)) {
+            watchKnownFiles.add(entry.name);
+          }
+        }
+        isWatchActive = true;
+        showToast(`Auto-Watch aktif pada folder "${watchDirHandle.name}"!`, 'success');
+        render();
+
+        watchTimer = setInterval(scanWatchFolder, 2000);
+      } catch (err) {
+        if (err && err.name === 'SecurityError') {
+          showToast('Auto-Watch Folder tidak bisa dijalankan di dalam jendela Preview. Buka di tab Vercel/GitHub Pages atau gunakan "Import dari Galeri / Kabel".', 'info');
+        } else if (err && err.name !== 'AbortError') {
+          console.error('WatchFolder error:', err);
+          showToast('Gagal membuka folder untuk diawasi.', 'error');
+        }
+      }
+    }
+
+    function stopWatchFolder() {
+      if (watchTimer) {
+        clearInterval(watchTimer);
+        watchTimer = null;
+      }
+      isWatchActive = false;
+      watchDirHandle = null;
+      showToast('Auto-Watch Folder dihentikan.', 'info');
       render();
+    }
+
+    async function scanWatchFolder() {
+      if (!watchDirHandle || !isWatchActive) return;
+      const p = getActiveProject();
+      if (!p) return;
+
+      try {
+        for await (const entry of watchDirHandle.values()) {
+          if (entry.kind !== 'file') continue;
+          if (!/\.(jpe?g|png|webp)$/i.test(entry.name)) continue;
+          if (watchKnownFiles.has(entry.name)) continue;
+
+          const file = await entry.getFile();
+          // Lewati file yang masih 0 byte (sedang ditulis kamera)
+          if (!file || file.size === 0) continue;
+
+          watchKnownFiles.add(entry.name);
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const orientation = img.height > img.width ? 'portrait' : 'landscape';
+              const sizeMb = (file.size / (1024 * 1024)).toFixed(1) + ' MB';
+              const timeStr = new Date().toTimeString().slice(0, 5);
+              p.photos.unshift({
+                id: 'p_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                name: file.name,
+                orientation,
+                url: e.target.result,
+                size: sizeMb,
+                status: p.drive.connected ? 'uploaded' : 'queue',
+                time: timeStr
+              });
+              saveState();
+              showToast(`Foto baru terdeteksi: ${file.name}`, 'success');
+              render();
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        }
+      } catch (err) {
+        console.warn('scanWatchFolder error:', err);
+      }
     }
 
     function deletePhoto(id) {
       const p = getActiveProject();
+      if (!p) return;
       p.photos = p.photos.filter(ph => ph.id !== id);
       saveState();
       showToast('Foto dihapus.', 'info');
@@ -2314,38 +2642,43 @@
     }
 
     // =========================================================================
-    // 6. VIEW: AKUN
+    // 6. VIEW: AKUN (ACCOUNT)
     // =========================================================================
     function renderAccount() {
+      const user = state.user || { email: 'admin@soriastudio.com', deviceId: 'SORIA-DEV' };
       return `
-        <div class="max-w-xl mx-auto space-y-6 fade-in">
-          <h1 class="text-2xl font-extrabold">Akun Pengguna</h1>
+        <div class="space-y-6 fade-in max-w-2xl">
+          <div>
+            <h1 class="text-2xl font-extrabold">Akun Studio</h1>
+            <p class="text-xs opacity-60 mt-0.5">Kelola identitas akun dan Device ID perangkat Anda.</p>
+          </div>
+
           <div class="card-surface rounded-2xl p-6 space-y-5">
             <div class="flex items-center gap-4">
-              <div class="w-16 h-16 rounded-2xl accent-bg text-black font-extrabold text-2xl flex items-center justify-center shadow-lg">S</div>
-              <div>
-                <div class="font-bold text-lg">Soria Studio Admin</div>
-                <div class="text-xs opacity-60">Lisensi Studio Aktif • Pro Plan</div>
+              <div class="w-14 h-14 rounded-2xl accent-bg text-black font-extrabold text-xl flex items-center justify-center shadow-lg">
+                ${(user.email || 'S').charAt(0).toUpperCase()}
+              </div>
+              <div class="min-w-0">
+                <div class="font-bold text-base truncate">${user.email}</div>
+                <div class="text-xs opacity-60">Soria Studio • Active License</div>
               </div>
             </div>
 
-            <div class="space-y-4 pt-3 border-t border-[var(--surface-border)]">
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider opacity-60 mb-1.5">Email Akun</label>
-                <div class="flex gap-2">
-                  <input id="account-email-input" type="email" value="${state.user.email}" class="flex-1 px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-sm focus:outline-none focus:border-[var(--accent-color)]" />
-                  <button onclick="saveAccountEmail()" class="px-4 py-2 rounded-xl accent-bg text-black text-xs font-bold">Simpan</button>
-                </div>
+            <div class="space-y-2 pt-2 border-t border-[var(--surface-border)]">
+              <label class="block text-xs font-semibold uppercase tracking-wider opacity-70">Email Studio</label>
+              <div class="flex gap-2">
+                <input id="account-email-input" type="email" value="${user.email}" class="flex-1 px-4 py-2.5 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-sm focus:outline-none focus:border-[var(--accent-color)]" />
+                <button onclick="saveAccountEmail()" class="px-4 py-2.5 rounded-xl accent-bg text-black text-xs font-bold hover:opacity-90">Simpan</button>
               </div>
+            </div>
 
-              <div>
-                <label class="block text-xs font-semibold uppercase tracking-wider opacity-60 mb-1.5">Device ID (Otomatis)</label>
-                <div class="flex items-center gap-2">
-                  <div class="flex-1 px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] font-mono text-sm font-bold accent-text">${state.user.deviceId}</div>
-                  <button onclick="copyText('${state.user.deviceId}', 'Device ID disalin!')" class="px-4 py-3 rounded-xl bg-black/10 dark:bg-white/10 text-xs font-bold flex items-center gap-1.5 hover:opacity-80">
-                    <i data-lucide="copy" class="w-4 h-4"></i> Salin
-                  </button>
-                </div>
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold uppercase tracking-wider opacity-70">Device ID</label>
+              <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)]">
+                <span class="font-mono text-xs sm:text-sm font-bold accent-text">${user.deviceId}</span>
+                <button onclick="copyText('${user.deviceId}', 'Device ID disalin!')" class="px-3 py-1.5 rounded-lg bg-black/10 dark:bg-white/10 text-xs font-bold hover:opacity-80 flex items-center gap-1.5">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin
+                </button>
               </div>
             </div>
           </div>
@@ -2354,85 +2687,99 @@
     }
 
     function saveAccountEmail() {
-      const val = document.getElementById('account-email-input').value.trim();
-      if (!val) return;
+      const input = document.getElementById('account-email-input');
+      const val = (input?.value || '').trim();
+      if (!val) {
+        showToast('Email tidak boleh kosong.', 'error');
+        return;
+      }
       state.user.email = val;
       saveState();
-      showToast('Email akun berhasil diperbarui!');
+      showToast('Email akun berhasil disimpan!');
+      render();
     }
 
     // =========================================================================
-    // 7. VIEW: PENGATURAN APLIKASI
+    // 7. VIEW: PENGATURAN APLIKASI (SETTINGS)
     // =========================================================================
     function renderSettings() {
       const s = state.appSettings;
-      return `
-        <div class="max-w-xl mx-auto space-y-6 fade-in">
-          <h1 class="text-2xl font-extrabold">Pengaturan Aplikasi</h1>
+      const themes = [
+        { id: 'dark',   label: 'Dark Mode',   desc: 'Nyaman untuk studio gelap' },
+        { id: 'light',  label: 'Light Mode',  desc: 'Terang & bersih' },
+        { id: 'custom', label: 'Custom',      desc: 'Pilih warna latar sendiri' },
+      ];
+      const accents = ['#d4af37', '#38bdf8', '#10b981', '#f43f5e', '#a855f7', '#f97316'];
 
-          <!-- Bahasa -->
-          <div class="card-surface rounded-2xl p-5 flex items-center justify-between gap-4">
-            <div>
-              <div class="font-bold text-sm">Bahasa</div>
-              <div class="text-xs opacity-60">Pilih bahasa antarmuka aplikasi</div>
-            </div>
-            <select onchange="updateAppSetting('language', this.value)" class="px-3.5 py-2 rounded-xl bg-black/5 dark:bg-white/5 border border-[var(--surface-border)] text-xs font-semibold focus:outline-none">
-              <option value="id" ${s.language === 'id' ? 'selected' : ''}>Bahasa Indonesia</option>
-              <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option>
-            </select>
+      return `
+        <div class="space-y-6 fade-in max-w-2xl">
+          <div>
+            <h1 class="text-2xl font-extrabold">Pengaturan Aplikasi</h1>
+            <p class="text-xs opacity-60 mt-0.5">Sesuaikan tema, warna aksen, dan preferensi perangkat.</p>
           </div>
 
-          <!-- Tema Tampilan -->
-          <div class="card-surface rounded-2xl p-5 space-y-4">
-            <div>
-              <div class="font-bold text-sm">Tema Tampilan</div>
-              <div class="text-xs opacity-60">Sesuaikan suasana warna aplikasi</div>
-            </div>
-            <div class="grid grid-cols-3 gap-3">
-              ${['dark', 'light', 'custom'].map(t => `
-                <button onclick="updateAppSetting('theme', '${t}')" class="py-3 px-2 rounded-xl border text-xs font-bold capitalize transition-all ${s.theme === t ? 'accent-bg text-black border-transparent shadow-md' : 'border-[var(--surface-border)] opacity-75 hover:opacity-100'}">
-                  ${t === 'dark' ? 'Gelap' : t === 'light' ? 'Terang' : 'Kustomisasi'}
-                </button>
-              `).join('')}
+          <!-- Tema -->
+          <div class="card-surface rounded-2xl p-6 space-y-4">
+            <h3 class="font-bold text-base">Tema Tampilan</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              ${themes.map(t => {
+                const active = s.theme === t.id;
+                return `
+                  <button onclick="updateAppSetting('theme', '${t.id}')" class="p-4 rounded-xl border text-left transition-all ${active ? 'border-[var(--accent-color)] bg-[var(--accent-color)]/10 ring-1 ring-[var(--accent-color)]' : 'border-[var(--surface-border)] hover:border-[var(--accent-color)]/50'}">
+                    <div class="text-sm font-bold">${t.label}</div>
+                    <div class="text-[11px] opacity-60 mt-0.5">${t.desc}</div>
+                  </button>
+                `;
+              }).join('')}
             </div>
 
             ${s.theme === 'custom' ? `
-              <div class="grid grid-cols-2 gap-4 pt-2 border-t border-[var(--surface-border)]">
-                <div>
-                  <label class="block text-xs opacity-70 mb-1">Warna Aksen</label>
-                  <input type="color" value="${s.accentColor}" oninput="updateAppSetting('accentColor', this.value, true)" class="w-full h-10 rounded-lg cursor-pointer bg-transparent" />
-                </div>
-                <div>
-                  <label class="block text-xs opacity-70 mb-1">Warna Background</label>
-                  <input type="color" value="${s.customBg}" oninput="updateAppSetting('customBg', this.value, true)" class="w-full h-10 rounded-lg cursor-pointer bg-transparent" />
-                </div>
+              <div class="flex items-center justify-between pt-2">
+                <label class="text-xs font-semibold opacity-75">Warna Background Kustom</label>
+                <input type="color" value="${s.customBg || '#0f1115'}" onchange="updateAppSetting('customBg', this.value)" class="w-10 h-8 rounded cursor-pointer bg-transparent border-0" />
               </div>
             ` : ''}
           </div>
 
-          <!-- Hubungi Kami -->
-          <div class="card-surface rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div class="font-bold text-sm">Hubungi Kami</div>
-              <div class="text-xs opacity-60 mt-0.5">Bantuan teknis & dukungan Soria Studio</div>
+          <!-- Warna Aksen -->
+          <div class="card-surface rounded-2xl p-6 space-y-4">
+            <h3 class="font-bold text-base">Warna Aksen</h3>
+            <div class="flex flex-wrap items-center gap-3">
+              ${accents.map(color => {
+                const active = (s.accentColor || '').toLowerCase() === color.toLowerCase();
+                return `
+                  <button onclick="updateAppSetting('accentColor', '${color}')" class="w-10 h-10 rounded-full transition-transform ${active ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-[#171a21]' : 'hover:scale-105'}" style="background-color: ${color}" title="${color}"></button>
+                `;
+              }).join('')}
+              <input type="color" value="${s.accentColor || '#d4af37'}" onchange="updateAppSetting('accentColor', this.value)" class="w-10 h-10 rounded-full cursor-pointer bg-transparent border-0" title="Pilih warna lain" />
             </div>
-            <a href="https://wa.me/6289529117442" target="_blank" rel="noopener" class="px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg transition">
-              <i data-lucide="message-circle" class="w-4 h-4"></i>
-              <span>WA 089529117442</span>
-            </a>
+          </div>
+
+          <!-- Reset Data -->
+          <div class="card-surface rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="font-bold text-sm text-red-400">Reset Data Aplikasi</h3>
+              <p class="text-xs opacity-60 mt-0.5">Menghapus semua project lokal & mengembalikan pengaturan ke awal.</p>
+            </div>
+            <button onclick="resetAppState()" class="px-4 py-2.5 rounded-xl bg-red-500/15 text-red-400 hover:bg-red-500/25 text-xs font-bold shrink-0">Reset Data</button>
           </div>
         </div>
       `;
     }
 
-    function updateAppSetting(key, val, live = false) {
-      state.appSettings[key] = val;
+    function updateAppSetting(key, value) {
+      state.appSettings[key] = value;
       saveState();
-      if (live) {
-        applyTheme();
-      } else {
-        render();
-      }
+      applyTheme();
+      render();
+    }
+
+    function resetAppState() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = structuredClone(DEFAULT_STATE);
+      saveState();
+      showToast('Data aplikasi telah direset.', 'info');
+      render();
     }
 
     // =========================================================================
@@ -2537,7 +2884,7 @@
     // Keyboard support for Lightbox
     document.addEventListener('keydown', (e) => {
       const lb = document.getElementById('modal-lightbox');
-      if (lb.classList.contains('hidden')) return;
+      if (!lb || lb.classList.contains('hidden')) return;
       if (e.key === 'Escape') closeLightbox();
       if (e.key === 'ArrowLeft') stepLightbox(-1);
       if (e.key === 'ArrowRight') stepLightbox(1);
@@ -2547,7 +2894,22 @@
     // 9. INITIALIZE APP
     // =========================================================================
     window.addEventListener('DOMContentLoaded', () => {
-      render();
+      const handledRedirect = handleIncomingOAuthHash();
+      if (!handledRedirect) {
+        render();
+      }
+      // Tangkap token tertunda jika APK baru dibuka kembali dari Chrome lewat deep link
+      if (window.SoriaNativeUSB && typeof window.SoriaNativeUSB.consumePendingGoogleAuth === 'function') {
+        const pending = window.SoriaNativeUSB.consumePendingGoogleAuth();
+        if (pending) {
+          const sepIdx = pending.indexOf('|');
+          const token = sepIdx >= 0 ? pending.slice(0, sepIdx) : pending;
+          const oauthState = sepIdx >= 0 ? pending.slice(sepIdx + 1) : '';
+          if (token) {
+            window.onNativeGoogleToken(token, oauthState);
+          }
+        }
+      }
     });
   </script>
 </body>
